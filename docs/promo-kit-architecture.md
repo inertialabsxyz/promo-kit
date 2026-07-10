@@ -1,0 +1,226 @@
+# Promo Kit — Architecture
+
+**Project:** promo-kit
+**Version:** 0.1 (draft)
+**Date:** 2026-07-10
+**Companion to:** promo-kit-requirements.md
+
+---
+
+## 1. Overview
+
+promo-kit is a standalone, stateless HTTP service. It accepts an event's details, generates four marketing assets (social copy, poster image, SEO landing-page content, email draft), and returns them as an editable structured object. The host ticket system stores the result, presents it for editing/approval, and drives publishing. promo-kit itself publishes nothing and stores nothing persistent (per Decision D1 in the requirements).
+
+Design principles: **decoupled** (HTTP only, no host DB access), **draft-first** (human approves), **fail-soft** (one asset failing doesn't sink the request), and **configurable** (providers, prompts, templates are config).
+
+---
+
+## 2. System context
+
+```
+┌──────────────────────┐        HTTP (POST /promokit)        ┌───────────────────────┐
+│   Host ticket system  │  ───────────────────────────────►  │      promo-kit         │
+│  (Node/JS, self-owned)│                                     │   (stateless service)  │
+│                       │  ◄───────────────────────────────  │                        │
+│  - stores event       │        promo kit (JSON)             │  - orchestrates        │
+│  - stores promo kit   │                                     │    asset generators    │
+│  - review/edit UI     │                                     │  - no persistence      │
+│  - publishing         │                                     │                        │
+└──────────────────────┘                                     └───────────┬───────────┘
+                                                                          │
+                                          ┌───────────────────────────────┼───────────────────────────┐
+                                          ▼                ▼               ▼                            ▼
+                                     LLM provider     Image render     (templating)                 (templating)
+                                     (copy + email)   (poster)         landing content              — all in-process
+```
+
+External dependency in v1 is the **LLM provider** (copy + email). Poster and landing content are produced by in-process templating (LLM optionally assists landing body copy).
+
+---
+
+## 3. Components
+
+**API layer.** Express (Node/JS) HTTP server. Handles auth, validation, routing, and response shaping. Two endpoints (Section 5).
+
+**Orchestrator.** Receives a validated event, fans out to the four asset generators **in parallel**, collects results (including per-asset errors), and assembles the promo kit response.
+
+**Asset generators** (independent modules, each individually invokable for regeneration):
+
+- *Social generator* — builds a prompt (event details + brand-voice examples + platform constraints), calls the LLM, returns variants (announce/mid/lastcall) per platform.
+- *Email generator* — LLM-generated subject + HTML body; leaves an unsubscribe placeholder for the host/ESP to fill.
+- *Landing generator* — meta title/description, body copy (optionally LLM-assisted), and schema.org `Event` JSON-LD assembled from event fields.
+- *Poster generator* — renders a template (HTML/CSS → image) filled with title, date, and the event image.
+
+**Provider adapters.** Thin wrappers around the LLM SDK and the image renderer so providers/models are swappable via config.
+
+**Config & prompts.** Prompt templates, platform list, poster template, and provider/model settings live in configuration, not code.
+
+**Cross-cutting.** Structured logging, metrics (latency/asset, failures, token usage), and auth middleware.
+
+---
+
+## 4. Data flow
+
+1. Host `POST /promokit` with event details (+ optional brand-voice examples, platform list).
+2. API validates input; rejects with structured error if required fields missing.
+3. Orchestrator invokes the four generators concurrently, each with its own timeout.
+4. Each generator returns its asset **or** an error object; nothing aborts the batch.
+5. Orchestrator assembles the promo kit (each asset carries `status: "ok" | "error"`).
+6. API returns the promo kit JSON. Host stores it and renders editable fields.
+7. (Optional) Host later calls `POST /promokit/regenerate` for a single asset with a steering hint.
+
+---
+
+## 5. API design
+
+### `POST /promokit`
+
+Request:
+```json
+{
+  "event": {
+    "title": "string (required)",
+    "description": "string (required)",
+    "imageUrl": "string (optional)",
+    "category": "string (optional)",
+    "eventDate": "ISO 8601 (optional)",
+    "venue": "string (optional)",
+    "price": "string (optional)"
+  },
+  "options": {
+    "platforms": ["instagram", "facebook", "x"],
+    "brandVoiceExamples": ["past post 1", "past post 2"]
+  }
+}
+```
+
+Response `200`:
+```json
+{
+  "generatedAt": "ISO 8601",
+  "assets": {
+    "social": {
+      "status": "ok",
+      "variants": [
+        { "variant": "announce",  "platform": "instagram", "text": "..." },
+        { "variant": "mid",       "platform": "facebook",  "text": "..." },
+        { "variant": "lastcall",  "platform": "x",         "text": "..." }
+      ]
+    },
+    "poster":  { "status": "ok", "imageUrl": "https://.../poster.png", "templateId": "default" },
+    "landing": { "status": "ok", "metaTitle": "...", "metaDescription": "...", "bodyHtml": "...", "jsonLd": { } },
+    "email":   { "status": "ok", "subject": "...", "bodyHtml": "..." }
+  }
+}
+```
+
+Partial failure example: an asset object returns `{ "status": "error", "message": "..." }` while siblings remain `ok`. The overall response is still `200`.
+
+### `POST /promokit/regenerate`
+
+Request:
+```json
+{
+  "asset": "social",
+  "event": { "...": "same event shape" },
+  "options": { "tweakHint": "more playful, mention free parking" }
+}
+```
+
+Response: the single regenerated asset object (same shape as its slot above).
+
+### Errors
+
+- `400` — validation error (missing/invalid required fields), structured `{ error, details }`.
+- `401` — missing/invalid API key.
+- `502` — upstream provider failure that prevents any generation (rare; per-asset failures are surfaced as `200` with `status:"error"`).
+
+### Auth
+
+Static API key or signed token in an `Authorization` header. Provider (LLM/image) keys are server-side only and never returned.
+
+---
+
+## 6. Execution model (sync vs. job)
+
+Generation takes seconds. Two supported modes (config/flag):
+
+- **Synchronous** (default for v1): the request blocks until all generators finish or time out. Simple; fine at low volume. Host should call it off its own critical path (e.g. background job when an event is saved).
+- **Job-based** (optional, for scale/robustness): `POST /promokit` returns `202` + a job id; host polls `GET /promokit/jobs/:id` or receives a webhook. Introduce only if synchronous latency becomes a problem. *(Note: a job store reintroduces state — keep it ephemeral, not a promo-kit database, to preserve D1.)*
+
+---
+
+## 7. Asset generation detail
+
+**Social.** Prompt = system instructions + brand-voice few-shot + event details + per-platform length/format rules. Returns three variants aimed at the promotion cadence (announce → mid → last-call). Temperature tuned for varied but on-brand copy.
+
+**Email.** LLM produces subject + HTML body from the event; template wraps it with header/footer and an `{{unsubscribe}}` placeholder the host/ESP replaces. promo-kit never sends.
+
+**Landing.** Deterministic assembly: meta title/description from title + category + date; `Event` JSON-LD (name, startDate, location, image, offers) from available fields; body copy from the description, optionally polished by the LLM. Output is content, not a hosted page — the host renders it.
+
+**Poster.** HTML/CSS template rendered to PNG. Template pulls in the event image, title, and date. Multiple templates selectable by `templateId`; brand fonts/logo configured.
+
+---
+
+## 8. Technology choices (Node/JS)
+
+| Concern | Choice | Rationale |
+|---|---|---|
+| Runtime / API | Node.js + Express | Matches host stack; minimal. |
+| LLM (copy + email) | Anthropic SDK (`@anthropic-ai/sdk`) or OpenAI SDK, via adapter | Swappable; few-shot voice. |
+| Poster rendering | Satori (`satori`) → `@resvg/resvg-js` (SVG→PNG) | HTML/CSS→image cleanly in Node; `node-canvas` is the fallback. |
+| Structured data | schema.org `Event` JSON-LD | Search/aggregator eligibility. |
+| Validation | zod (or similar) | Structured input validation → clean 400s. |
+| Config | env + config file | Providers, prompts, templates, platforms. |
+| Logging/metrics | pino + a metrics counter | Latency/asset, failures, token usage. |
+| Packaging | Docker | Independent, portable deploy. |
+| Optional job mode | BullMQ (Redis) | Only if async/scale needed later. |
+
+Email **sending** is deliberately absent — the host integrates an ESP (Resend/Postmark/etc.). promo-kit emits drafts only.
+
+---
+
+## 9. Deployment
+
+Single containerised Node service, deployed independently of the host (its own host/VM/container platform). Horizontally scalable — stateless, so any instance can serve any request. Configuration via environment (provider keys, model, API key, template paths). Health endpoint for readiness/liveness. If poster images are returned as URLs rather than inline data, a small object store/CDN bucket is needed to host rendered posters; otherwise return base64/data and let the host store them.
+
+---
+
+## 10. Security & compliance
+
+- API-key/token auth on all endpoints; reject unauthenticated calls.
+- Provider secrets server-side only; never echoed in responses or logs.
+- Input treated as untrusted; validated and length-bounded before prompting.
+- No PII persisted (stateless); logs scrub event free-text where feasible.
+- Email output carries an unsubscribe placeholder so the host stays CAN-SPAM/GDPR-compliant on send; promo-kit does not send and holds no recipient lists.
+
+---
+
+## 11. Failure handling
+
+- Per-asset timeouts; a slow/failing generator yields `status:"error"` for that asset only.
+- Provider errors retried with backoff a small number of times within the asset's timeout.
+- Overall request succeeds (`200`) as long as at least the orchestrator runs; total upstream outage → `502`.
+- All failures logged with correlation id for tracing.
+
+---
+
+## 12. Extensibility
+
+- **New asset types** (e.g. short video script, printable flyer): add a generator module + a response slot; orchestrator fan-out is additive.
+- **New platforms:** add to the platform config; social prompt adapts.
+- **Stateful mode:** if a future host lacks its own storage, add a persistence layer + GET/PATCH/regenerate-by-id without changing the generators.
+- **Direct publishing:** could be added as a separate, opt-in module later, but is intentionally out of scope to keep the service a pure generator.
+
+---
+
+## 13. Phased delivery
+
+1. **Skeleton** — Express app, auth, validation, orchestrator, empty response shape.
+2. **Social** — social generator end-to-end (proves prompt + response contract).
+3. **Email** — reuses LLM layer; adds email slot.
+4. **Landing** — deterministic content + JSON-LD.
+5. **Poster** — template rendering to image (most build effort; last).
+6. **Regenerate endpoint** — single-asset re-roll with hint (can land alongside Social).
+
+Each phase is independently deployable; the response contract is stable from Phase 1, with later assets filling their slots.
