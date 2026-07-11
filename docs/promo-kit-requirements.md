@@ -64,9 +64,9 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 
 **FR-1 — Generate a promo kit.** Given at minimum a title and description (image and other fields optional), the service returns a promo kit containing all four asset types.
 
-**FR-2 — Social copy.** Produce multiple variants per event — announcement, mid-cycle, and last-call — sized/formatted appropriately per target platform.
+**FR-2 — Social copy.** Produce multiple variants per event — announcement, mid-cycle, and last-call — sized/formatted appropriately per target platform. Target platforms for v0 are **Instagram** and **Facebook**.
 
-**FR-3 — Poster image.** Produce a poster by filling a template with the event's details and image, rendered to an image file/URL.
+**FR-3 — Poster image.** Produce a poster by filling a template with the event's details and image, rendered to an image file/URL. The centre has no existing brand template, so promo-kit ships a **set of built-in poster templates** the user can select and configure (colours, fonts, logo) rather than matching a pre-existing design.
 
 **FR-4 — SEO landing page.** Produce landing-page content: meta title, meta description, body copy, and schema.org `Event` structured data (JSON-LD) so the event is eligible for search/aggregator pickup.
 
@@ -76,7 +76,7 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 
 **FR-7 — Regenerate a single asset.** The host can request regeneration of one asset (e.g. just the social copy) with an optional free-text steering hint, without rebuilding the others.
 
-**FR-8 — Brand voice input.** The service accepts optional example posts / a brand-voice profile to steer tone.
+**FR-8 — Brand voice input.** The service accepts an optional brand-voice profile to steer tone, supplied either as **pasted example posts** or as **links** the service fetches and extracts text from. Pasted text is the reliable base path; link-fetching is an opt-in convenience that degrades gracefully if a URL is unreachable (see FR-9).
 
 **FR-9 — Graceful partial results.** If one asset generator fails, the others still return; the failed asset reports an error status rather than failing the whole request.
 
@@ -90,7 +90,7 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 
 **NFR-2 — Asynchronous-friendly.** Generation can take several seconds (LLM + image). The API must not tie up the host's request path — supported via async generation and/or per-asset timeouts. (See architecture for the sync vs. job-based option.)
 
-**NFR-3 — Configurable.** LLM provider/model, prompt templates, poster template, and platform list are configuration, not hard-coded.
+**NFR-3 — Configurable.** LLM provider/model, prompt templates, poster template, and platform list are configuration, not hard-coded. Default provider for v0 is **Anthropic**; the platform list defaults to Instagram and Facebook.
 
 **NFR-4 — Observability.** Structured logs and basic metrics (requests, latency per asset, failure rates, token usage/cost).
 
@@ -116,7 +116,7 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 
 ## 8. Inputs and outputs (summary)
 
-**Inputs (v1 available today):** title, description, image. **Optional:** category/tags, event date/time, venue, price, target platforms, brand-voice examples.
+**Inputs (v0):** title, description, image, **category/tags**, **event date/time**. **Optional:** venue, price, target platforms (default Instagram + Facebook), brand-voice examples (pasted text or links).
 
 **Output:** a promo kit object with four asset sections (social, poster, landing, email), each independently editable and each carrying its own status.
 
@@ -124,20 +124,20 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 
 ## 9. Assumptions
 
-- The host system already lets staff give an event a title, description, and image; other fields may be added later.
+- The host system provides title, description, image, category/tags, and event date/time per event for v0; other fields (venue, price) may be added later.
 - The host system provides the review/edit/approve UI and storage (per D1).
 - Publishing (posting, emailing) is handled by the host and/or third-party providers, not promo-kit.
 - Event volume is low enough that per-request LLM/image cost is negligible.
 
 ---
 
-## 10. Open questions
+## 10. Resolved questions
 
-1. Will the event record gain **category/tags** and **date** fields soon? (Improves targeting, landing SEO, and cadence copy.)
-2. Which **social platforms** matter most? (Determines copy sizing/format.)
-3. Preferred **LLM provider** and any data-handling constraints?
-4. Is there an existing **brand style** or set of past posts to seed voice?
-5. For the poster: is there an existing **brand template / fonts / logo** to match?
+1. **Category/tags and date fields** — yes, included as v0 inputs (see §8, FR-1). Improves targeting, landing SEO, and cadence copy.
+2. **Social platforms** — Instagram and Facebook for v0 (see FR-2).
+3. **LLM provider** — Anthropic (see NFR-3).
+4. **Brand voice** — no existing brand-post corpus assumed; the user supplies example posts as pasted text or as links the service fetches (see FR-8).
+5. **Poster** — no existing brand template; promo-kit ships a set of built-in, user-configurable templates (see FR-3).
 
 ---
 
