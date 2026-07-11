@@ -58,6 +58,8 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 
 **D3 — Brand voice via few-shot prompting, not fine-tuning.** A handful of the centre's best past posts are passed into the prompt. Near-zero cost, easy to tune.
 
+**D4 — Python stack; posters via headless-browser CSS templates.** The service is built in **Python** for consistency with the team's other projects. Because promo-kit is decoupled from the Node/JS host (D1, NFR-1), the service language is a free choice. Posters (FR-3) are authored as **HTML+CSS templates** and rasterised with a **headless browser (Playwright for Python)** — this gives full modern-CSS layout, free text wrapping/overflow handling for variable-length event copy, and theming via CSS variables (colours, fonts, logo). *(Alternative considered: Node + Satori for a browserless, ~100ms, no-Chromium render. Rejected to keep a single Python stack; the cost is shipping Chromium in the container and ~1–2s per render, acceptable at the centre's event volume.)*
+
 ---
 
 ## 5. Functional requirements
@@ -66,7 +68,7 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 
 **FR-2 — Social copy.** Produce multiple variants per event — announcement, mid-cycle, and last-call — sized/formatted appropriately per target platform. Target platforms for v0 are **Instagram** and **Facebook**.
 
-**FR-3 — Poster image.** Produce a poster by filling a template with the event's details and image, rendered to an image file/URL. The centre has no existing brand template, so promo-kit ships a **set of built-in poster templates** the user can select and configure (colours, fonts, logo) rather than matching a pre-existing design.
+**FR-3 — Poster image.** Produce a poster by filling a template with the event's details and image, rendered to an image file/URL. The centre has no existing brand template, so promo-kit ships a **set of built-in poster templates** the user can select and configure (colours, fonts, logo) rather than matching a pre-existing design. Templates are authored as **HTML+CSS** and rendered to an image via a **headless browser (Playwright for Python)**; per-template styling is exposed as CSS variables (see D4).
 
 **FR-4 — SEO landing page.** Produce landing-page content: meta title, meta description, body copy, and schema.org `Event` structured data (JSON-LD) so the event is eligible for search/aggregator pickup.
 
@@ -100,7 +102,7 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 
 **NFR-7 — Compliance-ready.** Output supports downstream consent/unsubscribe handling (e.g. email body accommodates an unsubscribe placeholder); the service itself sends nothing.
 
-**NFR-8 — Portability.** Runs as a small containerised Node service, deployable independently of the host.
+**NFR-8 — Portability.** Runs as a small containerised **Python** service (per D4), deployable independently of the host. The container bundles the Playwright Chromium runtime used for poster rendering.
 
 ---
 
