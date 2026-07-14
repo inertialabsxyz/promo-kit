@@ -66,9 +66,9 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 
 **FR-1 — Generate a promo kit.** Given at minimum a title and description (image and other fields optional), the service returns a promo kit containing all four asset types.
 
-**FR-2 — Social copy.** Produce multiple variants per event — announcement, mid-cycle, and last-call — sized/formatted appropriately per target platform. Target platforms for v0 are **Instagram** and **Facebook**.
+**FR-2 — Social copy.** Produce multiple variants per event — announcement, mid-cycle, and last-call — sized/formatted appropriately per target platform. Target platforms for v0 are **Instagram** and **X**. Per-platform hard limits (enforced by EV-2): **Instagram** — caption ≤ 2,200 characters and ≤ 30 hashtags; **X** — ≤ 280 characters total, with hashtags and links counting toward that budget (v0 targets the free-tier 280 limit; Premium long-posts are out of scope).
 
-**FR-3 — Poster image.** Produce a poster by filling a template with the event's details and image, rendered to an image file/URL. The centre has no existing brand template, so promo-kit ships a **set of built-in poster templates** the user can select and configure (colours, fonts, logo) rather than matching a pre-existing design. Templates are authored as **HTML+CSS** and rendered to an image via a **headless browser (Playwright for Python)**; per-template styling is exposed as CSS variables (see D4).
+**FR-3 — Poster image.** Produce a poster by filling a template with the event's details and image, rendered to an image file/URL. The centre has no existing brand template, so promo-kit ships a **set of built-in poster templates** the user can select and configure (colours, fonts, logo) rather than matching a pre-existing design. Templates are authored as **HTML+CSS** and rendered to an image via a **headless browser (Playwright for Python)**; per-template styling is exposed as CSS variables (see D4). The v0 default template renders at **1080 × 1350 px (4:5 portrait)** — the tallest in-feed Instagram ratio, so the poster doubles as a native social image. Other sizes (1080×1920 Stories, 1080×1080 square) are supported later via `templateId` but are out of scope for v0.
 
 **FR-4 — SEO landing page.** Produce landing-page content: meta title, meta description, body copy, and schema.org `Event` structured data (JSON-LD) so the event is eligible for search/aggregator pickup.
 
@@ -92,7 +92,7 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 
 **NFR-2 — Asynchronous-friendly.** Generation can take several seconds (LLM + image). The API must not tie up the host's request path — supported via async generation and/or per-asset timeouts. (See architecture for the sync vs. job-based option.)
 
-**NFR-3 — Configurable.** LLM provider/model, prompt templates, poster template, and platform list are configuration, not hard-coded. Default provider for v0 is **Anthropic**; the platform list defaults to Instagram and Facebook.
+**NFR-3 — Configurable.** LLM provider/model, prompt templates, poster template, and platform list are configuration, not hard-coded. Default provider for v0 is **Anthropic**; the platform list defaults to Instagram and X.
 
 **NFR-4 — Observability.** Structured logs and basic metrics (requests, latency per asset, failure rates, token usage/cost).
 
@@ -118,7 +118,7 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 
 ## 8. Inputs and outputs (summary)
 
-**Inputs (v0):** title, description, image, **category/tags**, **event date/time**. **Optional:** venue, price, target platforms (default Instagram + Facebook), brand-voice examples (pasted text or links).
+**Inputs (v0):** title, description, image, **category/tags**, **event date/time**. **Optional:** venue, price, target platforms (default Instagram + X), brand-voice examples (pasted text or links).
 
 **Output:** a promo kit object with four asset sections (social, poster, landing, email), each independently editable and each carrying its own status.
 
@@ -136,7 +136,7 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 ## 10. Resolved questions
 
 1. **Category/tags and date fields** — yes, included as v0 inputs (see §8, FR-1). Improves targeting, landing SEO, and cadence copy.
-2. **Social platforms** — Instagram and Facebook for v0 (see FR-2).
+2. **Social platforms** — Instagram and X for v0 (see FR-2).
 3. **LLM provider** — Anthropic (see NFR-3).
 4. **Brand voice** — no existing brand-post corpus assumed; the user supplies example posts as pasted text or as links the service fetches (see FR-8).
 5. **Poster** — no existing brand template; promo-kit ships a set of built-in, user-configurable templates (see FR-3).
@@ -165,10 +165,10 @@ A fixed set of ~15–20 representative event inputs — covering short and long 
 Objective, code-checkable assertions over the golden set. No human or model judgment.
 
 - **EV-1 — Structured output.** Every asset returns well-formed, individually addressable fields. *(FR-6)*
-- **EV-2 — Social sizing.** Each social variant respects the target platform's caption length and hashtag limits (Instagram, Facebook). *(FR-2)*
+- **EV-2 — Social sizing.** Each social variant respects the target platform's caption length and hashtag limits: Instagram ≤ 2,200 chars and ≤ 30 hashtags; X ≤ 280 chars total (hashtags/links included). *(FR-2)*
 - **EV-3 — Landing structured data.** The landing page emits valid schema.org `Event` JSON-LD with required properties present (`name`, `startDate`, `location`), validated against the schema / Google Rich Results requirements. *(FR-4)*
 - **EV-4 — Email contract.** Email carries a subject, valid HTML body, and an unsubscribe placeholder. *(FR-5, NFR-7)*
-- **EV-5 — Poster render.** The poster renders at the template's declared dimensions, is non-empty, and text does not clip or overflow its bounds. *(FR-3)*
+- **EV-5 — Poster render.** The poster renders at the template's declared dimensions (v0 default 1080 × 1350 px), is non-empty, and text does not clip or overflow its bounds. *(FR-3)*
 - **EV-6 — Input validation.** Malformed or incomplete requests return a structured error, never a 500. *(FR-10)*
 - **EV-7 — Partial results.** With one generator forced to fail, the others still return and the failed asset reports an error status. *(FR-9)*
 - **EV-8 — Fact grounding.** Structured input facts (date/time, price, venue, names) appear verbatim in the output, and no factual values are invented. This is the primary trust check for a small brand. *(D2)*

@@ -88,7 +88,7 @@ Request:
     "price": "string (optional)"
   },
   "options": {
-    "platforms": ["instagram", "facebook", "x"],
+    "platforms": ["instagram", "x"],
     "brandVoiceExamples": ["past post 1", "past post 2"]
   }
 }
@@ -103,7 +103,7 @@ Response `200`:
       "status": "ok",
       "variants": [
         { "variant": "announce",  "platform": "instagram", "text": "..." },
-        { "variant": "mid",       "platform": "facebook",  "text": "..." },
+        { "variant": "mid",       "platform": "instagram", "text": "..." },
         { "variant": "lastcall",  "platform": "x",         "text": "..." }
       ]
     },
@@ -152,13 +152,13 @@ Generation takes seconds. Two supported modes (config/flag):
 
 ## 7. Asset generation detail
 
-**Social.** Prompt = system instructions + brand-voice few-shot + event details + per-platform length/format rules. Returns three variants aimed at the promotion cadence (announce → mid → last-call). Temperature tuned for varied but on-brand copy.
+**Social.** Prompt = system instructions + brand-voice few-shot + event details + per-platform length/format rules. Returns three variants aimed at the promotion cadence (announce → mid → last-call). Target platforms for v0 are **Instagram** (≤ 2,200 chars, ≤ 30 hashtags) and **X** (≤ 280 chars total). Temperature tuned for varied but on-brand copy.
 
 **Email.** LLM produces subject + HTML body from the event; template wraps it with header/footer and an `{{unsubscribe}}` placeholder the host/ESP replaces. promo-kit never sends.
 
 **Landing.** Deterministic assembly: meta title/description from title + category + date; `Event` JSON-LD (name, startDate, location, image, offers) from available fields; body copy from the description, optionally polished by the LLM. Output is content, not a hosted page — the host renders it.
 
-**Poster.** HTML/CSS template rendered to PNG via a headless browser (Playwright/Chromium). Template pulls in the event image, title, and date. Multiple templates selectable by `templateId`; brand colours/fonts/logo configured via CSS variables (per D4).
+**Poster.** HTML/CSS template rendered to PNG via a headless browser (Playwright/Chromium). Template pulls in the event image, title, and date. The v0 default template renders at **1080 × 1350 px (4:5 portrait)** so it doubles as a native Instagram in-feed image. Multiple templates selectable by `templateId` (other sizes such as 1080×1920 and 1080×1080 are post-v0); brand colours/fonts/logo configured via CSS variables (per D4).
 
 ---
 
