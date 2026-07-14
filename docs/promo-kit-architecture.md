@@ -40,7 +40,7 @@ External dependency in v1 is the **LLM provider** (copy + email). Poster and lan
 
 ## 3. Components
 
-**API layer.** Express (Node/JS) HTTP server. Handles auth, validation, routing, and response shaping. Two endpoints (Section 5).
+**API layer.** FastAPI (Python) HTTP server. Handles auth, validation, routing, and response shaping. Two endpoints (Section 5).
 
 **Orchestrator.** Receives a validated event, fans out to the four asset generators **in parallel**, collects results (including per-asset errors), and assembles the promo kit response.
 
@@ -158,23 +158,26 @@ Generation takes seconds. Two supported modes (config/flag):
 
 **Landing.** Deterministic assembly: meta title/description from title + category + date; `Event` JSON-LD (name, startDate, location, image, offers) from available fields; body copy from the description, optionally polished by the LLM. Output is content, not a hosted page — the host renders it.
 
-**Poster.** HTML/CSS template rendered to PNG. Template pulls in the event image, title, and date. Multiple templates selectable by `templateId`; brand fonts/logo configured.
+**Poster.** HTML/CSS template rendered to PNG via a headless browser (Playwright/Chromium). Template pulls in the event image, title, and date. Multiple templates selectable by `templateId`; brand colours/fonts/logo configured via CSS variables (per D4).
 
 ---
 
-## 8. Technology choices (Node/JS)
+## 8. Technology choices (Python)
+
+The service is built in **Python** for consistency with the team's other projects (per Decision D4). Because promo-kit is decoupled from the Node/JS host (D1, NFR-1), the service language is a free choice.
 
 | Concern | Choice | Rationale |
 |---|---|---|
-| Runtime / API | Node.js + Express | Matches host stack; minimal. |
-| LLM (copy + email) | Anthropic SDK (`@anthropic-ai/sdk`) or OpenAI SDK, via adapter | Swappable; few-shot voice. |
-| Poster rendering | Satori (`satori`) → `@resvg/resvg-js` (SVG→PNG) | HTML/CSS→image cleanly in Node; `node-canvas` is the fallback. |
+| Runtime / API | Python + FastAPI (ASGI, e.g. uvicorn) | Consistency with team's Python stack (D4); async-native, auto OpenAPI docs. |
+| Async orchestration | `asyncio` (`gather` with per-asset timeouts) | Fan out the four generators concurrently; per-asset timeouts back graceful partial results (FR-9, NFR-2). |
+| LLM (copy + email) | Anthropic Python SDK (`anthropic` / `AsyncAnthropic`), via adapter | Default provider Anthropic (NFR-3); swappable; few-shot voice. |
+| Poster rendering | HTML/CSS templates → PNG via Playwright (Chromium) | Full modern-CSS layout + theming via CSS variables (D4); no Satori equivalent in Python. |
 | Structured data | schema.org `Event` JSON-LD | Search/aggregator eligibility. |
-| Validation | zod (or similar) | Structured input validation → clean 400s. |
-| Config | env + config file | Providers, prompts, templates, platforms. |
-| Logging/metrics | pino + a metrics counter | Latency/asset, failures, token usage. |
-| Packaging | Docker | Independent, portable deploy. |
-| Optional job mode | BullMQ (Redis) | Only if async/scale needed later. |
+| Validation | Pydantic | Structured input validation → clean 400s; models double as response schemas. |
+| Config | env + config file (e.g. `pydantic-settings`) | Providers, prompts, templates, platforms. |
+| Logging/metrics | `structlog` + a metrics client (e.g. `prometheus-client`) | Latency/asset, failures, token usage. |
+| Packaging | Docker (bundles the Playwright Chromium runtime) | Independent, portable deploy. |
+| Optional job mode | `arq` or Celery (Redis) | Only if async/scale needed later. |
 
 Email **sending** is deliberately absent — the host integrates an ESP (Resend/Postmark/etc.). promo-kit emits drafts only.
 
@@ -182,7 +185,7 @@ Email **sending** is deliberately absent — the host integrates an ESP (Resend/
 
 ## 9. Deployment
 
-Single containerised Node service, deployed independently of the host (its own host/VM/container platform). Horizontally scalable — stateless, so any instance can serve any request. Configuration via environment (provider keys, model, API key, template paths). Health endpoint for readiness/liveness. If poster images are returned as URLs rather than inline data, a small object store/CDN bucket is needed to host rendered posters; otherwise return base64/data and let the host store them.
+Single containerised Python service (FastAPI on an ASGI server such as uvicorn), deployed independently of the host (its own host/VM/container platform). The image bundles the Playwright Chromium runtime used for poster rendering, so it is heavier than a pure-API container (~300MB for Chromium) — acceptable at the centre's event volume (see D4). Horizontally scalable — stateless, so any instance can serve any request. Configuration via environment (provider keys, model, API key, template paths). Health endpoint for readiness/liveness. If poster images are returned as URLs rather than inline data, a small object store/CDN bucket is needed to host rendered posters; otherwise return base64/data and let the host store them.
 
 ---
 
@@ -216,7 +219,7 @@ Single containerised Node service, deployed independently of the host (its own h
 
 ## 13. Phased delivery
 
-1. **Skeleton** — Express app, auth, validation, orchestrator, empty response shape.
+1. **Skeleton** — FastAPI app, auth, validation, orchestrator, empty response shape.
 2. **Social** — social generator end-to-end (proves prompt + response contract).
 3. **Email** — reuses LLM layer; adds email slot.
 4. **Landing** — deterministic content + JSON-LD.
