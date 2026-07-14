@@ -149,3 +149,42 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 - Share of events that actually get promoted across all channels (expected to rise as effort drops).
 - Proportion of generated assets published with only minor edits (proxy for output quality/voice fit).
 - Downstream: repeat-attendance and occupancy trends once promotion is consistent (tracked by the host, not promo-kit).
+
+---
+
+## 12. Evaluation
+
+Quality is assessed in three layers. Layer 1 gates every commit; Layer 2 gates prompt/model changes; Layer 3 is the production ground truth the system is tuned toward.
+
+### Golden set
+
+A fixed set of ~15–20 representative event inputs — covering short and long titles/descriptions, missing optional fields, unusual characters, and edge cases — is maintained in the repo and run through the full pipeline by Layers 1 and 2. To keep outputs comparable across runs, the LLM is pinned to a fixed model and low/fixed temperature so eval results are reproducible (per the determinism principle).
+
+### Layer 1 — Deterministic contract evals (CI, every commit)
+
+Objective, code-checkable assertions over the golden set. No human or model judgment.
+
+- **EV-1 — Structured output.** Every asset returns well-formed, individually addressable fields. *(FR-6)*
+- **EV-2 — Social sizing.** Each social variant respects the target platform's caption length and hashtag limits (Instagram, Facebook). *(FR-2)*
+- **EV-3 — Landing structured data.** The landing page emits valid schema.org `Event` JSON-LD with required properties present (`name`, `startDate`, `location`), validated against the schema / Google Rich Results requirements. *(FR-4)*
+- **EV-4 — Email contract.** Email carries a subject, valid HTML body, and an unsubscribe placeholder. *(FR-5, NFR-7)*
+- **EV-5 — Poster render.** The poster renders at the template's declared dimensions, is non-empty, and text does not clip or overflow its bounds. *(FR-3)*
+- **EV-6 — Input validation.** Malformed or incomplete requests return a structured error, never a 500. *(FR-10)*
+- **EV-7 — Partial results.** With one generator forced to fail, the others still return and the failed asset reports an error status. *(FR-9)*
+- **EV-8 — Fact grounding.** Structured input facts (date/time, price, venue, names) appear verbatim in the output, and no factual values are invented. This is the primary trust check for a small brand. *(D2)*
+
+### Layer 2 — Quality evals (rubric-based, on prompt/model change)
+
+Subjective quality scored by a rubric-based LLM-as-judge over the golden set, periodically calibrated with human spot-checks. Judge scores must not regress before a prompt or model change ships.
+
+- **EV-9 — Brand-voice fit.** Output is scored against the supplied example posts / brand-voice profile. *(FR-8)*
+- **EV-10 — Copy quality.** Clarity, presence of a call-to-action, absence of generic filler, correct register per platform.
+- **EV-11 — Regeneration steering.** After applying a steering hint (e.g. "more playful"), the regenerated variant demonstrably moves in the requested direction. *(FR-7)*
+
+### Layer 3 — Production metrics (ground truth, host-instrumented)
+
+Offline evals predict quality; production confirms it. These require the host to report usage back or expose it via promo-kit's own telemetry.
+
+- **EV-12 — Minor-edit publish rate.** Share of generated assets published with only minor edits — the single best proxy for real output quality. Requires the host to report edit distance between draft and published version. *(ties to §11)*
+- **EV-13 — Regeneration rate.** How often staff regenerate an asset before accepting it; a high rate signals poor first-pass quality. *(FR-7)*
+- **EV-14 — Cost and latency.** Per-asset latency, token usage, and cost tracked on every request. *(NFR-2, NFR-4, NFR-5)*
