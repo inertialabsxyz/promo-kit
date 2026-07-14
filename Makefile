@@ -30,5 +30,5 @@ fix:
 
 # One-time local setup: dev tooling + the Playwright Chromium runtime for poster rendering.
 install:
-	uv sync --dev
+	uv sync --extra dev
 	uv run playwright install chromium
