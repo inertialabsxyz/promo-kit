@@ -27,7 +27,10 @@ class Settings(BaseSettings):
     # LLM provider selection (NFR-3). "anthropic" is the default real provider; "cassette" replays
     # recorded responses offline; "stub" returns trivial fixed text for shape-only tests.
     provider: str = "anthropic"
-    model: str = "claude-sonnet-5"
+    # Pinned to a model that accepts an explicit `temperature`. Sonnet 5 / Opus 4.8 / Fable 5
+    # reject any non-default temperature with a 400, which would break the fixed-temperature
+    # determinism approach (requirements §12); Sonnet 4.6 is Sonnet-tier and accepts it.
+    model: str = "claude-sonnet-4-6"
     temperature: float = 0.0  # low/fixed for reproducible evals (requirements §12)
     max_tokens: int = 1024
 
