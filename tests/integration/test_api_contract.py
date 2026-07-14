@@ -26,7 +26,10 @@ def test_promokit_slots_report_error_while_generators_are_stubs(
     client: TestClient, auth_headers: dict[str, str]
 ) -> None:
     assets = client.post("/promokit", json=VALID_EVENT, headers=auth_headers).json()["assets"]
-    for slot in ("social", "poster", "landing", "email"):
+    # Poster (Phase 2d) is implemented and provider-independent, so its slot returns ok. The
+    # LLM-backed generators are still stubs on this branch, so they fail-soft to error.
+    assert assets["poster"]["status"] == "ok"
+    for slot in ("social", "landing", "email"):
         assert assets[slot]["status"] == "error"
         assert assets[slot]["message"]
 
