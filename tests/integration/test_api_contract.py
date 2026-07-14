@@ -26,7 +26,10 @@ def test_promokit_slots_report_error_while_generators_are_stubs(
     client: TestClient, auth_headers: dict[str, str]
 ) -> None:
     assets = client.post("/promokit", json=VALID_EVENT, headers=auth_headers).json()["assets"]
-    for slot in ("social", "poster", "landing", "email"):
+    # Landing (Phase 2c) is implemented — its deterministic base path always returns ``ok``.
+    assert assets["landing"]["status"] == "ok"
+    # The remaining generators are still stubs, so their slots stay ``error`` (fail-soft proof).
+    for slot in ("social", "poster", "email"):
         assert assets[slot]["status"] == "error"
         assert assets[slot]["message"]
 
