@@ -29,7 +29,9 @@ class Completion:
 @runtime_checkable
 class LLMProvider(Protocol):
     """The frozen provider contract. Given a system prompt and user content, return text +
-    usage. Implementations pin their own model/temperature internally."""
+    usage. The pinned model/temperature live on ``Settings`` (the single source of truth);
+    implementations read them from there so the live call and the cassette key stay in
+    agreement."""
 
     async def complete(self, system: str, user: str) -> Completion: ...
 
