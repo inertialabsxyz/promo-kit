@@ -1,0 +1,186 @@
+[
+  {
+    "id": "jazz-night-full",
+    "event": {
+      "title": "Jazz Night at the Old Mill",
+      "description": "An intimate evening of live jazz featuring the Riverside Quartet, with a bar and small plates available all night.",
+      "imageUrl": "https://example.org/img/jazz-night.jpg",
+      "category": "Music",
+      "eventDate": "2026-08-01T19:00:00+01:00",
+      "venue": "The Old Mill, Riverside Hall",
+      "price": "£15"
+    }
+  },
+  {
+    "id": "minimal-title-description-only",
+    "event": {
+      "title": "Community Litter Pick",
+      "description": "Join neighbours for a morning tidying up the towpath. Gloves and bags provided."
+    }
+  },
+  {
+    "id": "free-event-no-price",
+    "event": {
+      "title": "Open Studio Afternoon",
+      "description": "Drop in to meet resident artists and see work in progress across all three floors.",
+      "category": "Art",
+      "eventDate": "2026-09-12T14:00:00+01:00",
+      "venue": "Culture Centre Studios"
+    }
+  },
+  {
+    "id": "long-title",
+    "event": {
+      "title": "The Extraordinarily Long and Rather Overly Descriptive Annual Autumn Gathering of the Local History and Heritage Appreciation Society",
+      "description": "Our flagship yearly meeting with talks, tea, and a raffle.",
+      "category": "Community",
+      "eventDate": "2026-10-03T18:30:00+01:00"
+    }
+  },
+  {
+    "id": "long-description",
+    "event": {
+      "title": "Winter Craft Fair",
+      "description": "A full day celebrating local makers. Over forty stalls span ceramics, textiles, printmaking, woodwork, jewellery, and seasonal food. There will be live demonstrations every hour, a children's making corner, hot mulled drinks, and a raffle raising funds for the centre's youth bursary programme. Wheelchair accessible throughout; assistance dogs welcome. Free entry, donations appreciated at the door, and all proceeds from the raffle go directly to supporting young local artists through the winter season and beyond.",
+      "category": "Market",
+      "eventDate": "2026-12-05T10:00:00+00:00",
+      "venue": "Main Hall",
+      "price": "Free"
+    }
+  },
+  {
+    "id": "unicode-emoji",
+    "event": {
+      "title": "Día de los Muertos — Celebración 💀🌼",
+      "description": "Únete a nosotros para música, comida y una ofrenda comunitaria. Todos son bienvenidos. Café ☕ y pan de muerto disponibles.",
+      "category": "Cultural",
+      "eventDate": "2026-11-02T17:00:00+00:00",
+      "venue": "Plaza del Centro",
+      "price": "€10"
+    }
+  },
+  {
+    "id": "ampersand-quotes",
+    "event": {
+      "title": "Gilbert & Sullivan: \"The Mikado\"",
+      "description": "The society's spring production of the classic comic opera — \"three little maids\" and all. Booking advised; family & friends discounts available.",
+      "category": "Theatre",
+      "eventDate": "2026-04-18T19:30:00+01:00",
+      "venue": "Town Hall Theatre",
+      "price": "£12 / £8 concessions"
+    }
+  },
+  {
+    "id": "high-price-workshop",
+    "event": {
+      "title": "Intensive Pottery Weekend",
+      "description": "A hands-on two-day wheel-throwing intensive for intermediate potters. All materials and firing included; limited to eight places.",
+      "category": "Workshop",
+      "eventDate": "2026-05-30T09:30:00+01:00",
+      "venue": "Ceramics Studio",
+      "price": "£185"
+    }
+  },
+  {
+    "id": "no-date",
+    "event": {
+      "title": "Rolling Book Swap",
+      "description": "Bring a book, take a book. Our shelves are always open during centre hours — no booking, no date, just good reads.",
+      "category": "Community"
+    }
+  },
+  {
+    "id": "no-venue",
+    "event": {
+      "title": "Sunrise Yoga in the Park",
+      "description": "Gentle all-levels flow to start the day. Meet by the bandstand; bring your own mat.",
+      "category": "Wellbeing",
+      "eventDate": "2026-06-21T06:30:00+01:00",
+      "price": "Pay what you can"
+    }
+  },
+  {
+    "id": "short-punchy",
+    "event": {
+      "title": "Quiz Night",
+      "description": "Six rounds. Big prizes. Teams of up to six.",
+      "category": "Social",
+      "eventDate": "2026-07-24T20:00:00+01:00",
+      "venue": "The Snug",
+      "price": "£3 per person"
+    }
+  },
+  {
+    "id": "family-matinee",
+    "event": {
+      "title": "Family Film Matinee: Paddington",
+      "description": "A cosy afternoon screening for all ages, with beanbags at the front and a snack bar. Under-3s go free.",
+      "category": "Film",
+      "eventDate": "2026-08-16T13:00:00+01:00",
+      "venue": "Community Cinema",
+      "price": "£4"
+    }
+  },
+  {
+    "id": "hashtag-heavy-description",
+    "event": {
+      "title": "Street Food Festival",
+      "description": "Global flavours from a dozen local vendors. #streetfood #foodie #localmakers #vegan options #glutenfree available all afternoon.",
+      "category": "Food",
+      "eventDate": "2026-09-05T12:00:00+01:00",
+      "venue": "Market Square",
+      "price": "Entry free, food from £5"
+    }
+  },
+  {
+    "id": "evening-lecture",
+    "event": {
+      "title": "Astronomy for Beginners",
+      "description": "An illustrated talk on reading the night sky, followed by stargazing on the terrace if skies are clear.",
+      "category": "Education",
+      "eventDate": "2026-10-20T19:00:00+01:00",
+      "venue": "Lecture Room B",
+      "price": "£6"
+    }
+  },
+  {
+    "id": "charity-gala",
+    "event": {
+      "title": "Spring Fundraising Gala",
+      "description": "A black-tie evening of dinner, live auction, and dancing in support of the centre's outreach programme.",
+      "category": "Fundraiser",
+      "eventDate": "2026-03-28T18:00:00+00:00",
+      "venue": "The Grand Ballroom",
+      "price": "£75"
+    }
+  },
+  {
+    "id": "very-short-fields",
+    "event": {
+      "title": "Tea",
+      "description": "Cake too."
+    }
+  },
+  {
+    "id": "newline-and-symbols",
+    "event": {
+      "title": "Poetry Open Mic",
+      "description": "Sign-up sheet opens at 7. Read your own, read a favourite — 5 minutes each. Themes this month: water & memory (50%+ new work encouraged).",
+      "category": "Literature",
+      "eventDate": "2026-11-14T19:00:00+00:00",
+      "venue": "Café Corner",
+      "price": "Free / donations"
+    }
+  },
+  {
+    "id": "all-day-market",
+    "event": {
+      "title": "Vintage & Vinyl Market",
+      "description": "Crate-diggers and thrifters unite: records, retro fashion, and homeware from 20+ sellers.",
+      "category": "Market",
+      "eventDate": "2026-07-11T10:00:00+01:00",
+      "venue": "Warehouse 4",
+      "price": "£2 entry"
+    }
+  }
+]
