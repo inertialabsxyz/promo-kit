@@ -14,6 +14,16 @@ def test_defaults() -> None:
     assert settings.platforms == ["instagram", "x"]
 
 
+def test_default_model_accepts_a_pinned_temperature() -> None:
+    # AnthropicProvider always sends `temperature` (providers/llm.py). Sonnet 5 / Opus 4.8 /
+    # Fable 5 reject a non-default temperature with a 400, so the pinned model must be one that
+    # accepts it (requirements §12 fixed-temperature determinism). Regression guard against a
+    # default that would 400 on the first real API call.
+    settings = Settings()
+    assert settings.model == "claude-sonnet-4-6"
+    assert settings.temperature == 0.0
+
+
 def test_secret_values_are_masked_in_repr() -> None:
     settings = Settings(api_key="super-secret", anthropic_api_key="provider-secret")
     text = repr(settings)
