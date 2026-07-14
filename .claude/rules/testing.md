@@ -85,7 +85,7 @@ requirements §12:
 | Eval | Asserts | Requirement |
 |---|---|---|
 | EV-1 Structured output | every asset returns well-formed, individually addressable fields | FR-6 |
-| EV-2 Social sizing | each variant respects the platform's caption/hashtag limits (Instagram, Facebook) | FR-2 |
+| EV-2 Social sizing | each variant respects the platform's caption/hashtag limits (Instagram ≤2200 chars/≤30 tags, X ≤280 chars) | FR-2 |
 | EV-3 Landing JSON-LD | valid schema.org `Event` with `name`, `startDate`, `location` present | FR-4 |
 | EV-4 Email contract | subject + valid HTML body + unsubscribe placeholder | FR-5, NFR-7 |
 | EV-5 Poster render | renders at declared dimensions, non-empty, text does not clip/overflow | FR-3 |

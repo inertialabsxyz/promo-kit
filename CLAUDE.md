@@ -7,7 +7,7 @@ consumed over an HTTP API, so it behaves as a plugin: no coupling to the host's 
 Given an event (title, description, image, date, category, optional venue/price), it returns four
 assets, each individually editable and each carrying its own status:
 
-- **Social copy** — announce / mid-cycle / last-call variants per platform (Instagram, Facebook).
+- **Social copy** — announce / mid-cycle / last-call variants per platform (Instagram, X).
 - **Poster image** — an HTML/CSS template rendered to PNG via a headless browser.
 - **SEO landing content** — meta title/description, body copy, and schema.org `Event` JSON-LD.
 - **Email draft** — subject + HTML body with an unsubscribe placeholder.

@@ -21,3 +21,6 @@ htmlcov/
 # Secrets — provider keys are server-side only, never committed
 .env
 .env.*
+
+# Agent prompts live in a separate private repo (inertialabsxyz org), not here
+prompts/
