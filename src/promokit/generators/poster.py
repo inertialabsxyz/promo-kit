@@ -1,12 +1,189 @@
-"""Poster image generator.
+"""Poster image generator (FR-3, architecture §7 "Poster", D4).
 
-Phase 2d stub — owner implements. Until then ``generate`` raises so the orchestrator surfaces
-this asset as ``status:"error"`` while its siblings still return.
+Renders an HTML/CSS template filled with the event's image, title, and date to a PNG via a headless
+browser (Playwright/Chromium). The v0 default template renders at **1080 x 1350 px (4:5 portrait)**
+so the poster doubles as a native Instagram in-feed image. Per-template styling (colours, fonts,
+logo) is exposed as CSS variables; templates are selectable by ``templateId``. This generator uses
+no LLM — it is deterministic templating — and never invents event facts (EV-8, D2): only the
+supplied title, date, and image are placed into the template.
+
+The rendered PNG is returned inline as a ``data:`` URL (architecture §9: with no object store the
+service returns base64/data and lets the host store it), so promo-kit stays stateless.
 """
 
 from __future__ import annotations
 
+import base64
+import html
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+from promokit.config import get_settings
 from promokit.schemas import EventIn, Options, PosterAsset
+
+# Declared v0 poster dimensions (FR-3): 1080 x 1350 px, 4:5 portrait.
+POSTER_WIDTH = 1080
+POSTER_HEIGHT = 1350
+
+DEFAULT_TEMPLATE_ID = "default"
+_TITLE_MIN_FONT = 24  # floor for the auto-fit shrink so long titles still fit their region
+
+
+@dataclass(frozen=True)
+class RenderResult:
+    """A rendered poster plus the layout metrics EV-5 checks (dimensions + no overflow)."""
+
+    png: bytes
+    width: int
+    height: int
+    scroll_width: int
+    scroll_height: int
+    title_clipped: bool
+    template_id: str
+
+
+def _template_dir() -> Path:
+    """Resolve the poster template directory (NFR-3: configurable, not hard-coded).
+
+    Uses the configured path when it exists (relative to the service's working directory, as in
+    the container), otherwise falls back to the repo-root ``templates/poster`` so tests and local
+    runs work regardless of the current directory.
+    """
+    configured = get_settings().poster_template_dir
+    if configured.exists():
+        return configured
+    return Path(__file__).resolve().parents[3] / "templates" / "poster"
+
+
+def available_templates() -> set[str]:
+    """The set of selectable ``templateId`` values (one per ``*.html`` in the template dir)."""
+    return {p.stem for p in _template_dir().glob("*.html")}
+
+
+def _resolve_template_id(template_id: str | None, hint: str | None) -> str:
+    """Pick a template. An explicit id wins; otherwise a steering ``hint`` that names a known
+    template selects it (FR-7); otherwise the default. Unknown ids fall back to the default."""
+    known = available_templates()
+    if template_id and template_id in known:
+        return template_id
+    if hint:
+        for candidate in known:
+            if candidate.lower() in hint.lower():
+                return candidate
+    return DEFAULT_TEMPLATE_ID
+
+
+def _load_template(template_id: str) -> str:
+    path = _template_dir() / f"{template_id}.html"
+    return path.read_text(encoding="utf-8")
+
+
+def _format_date(event_date: str | None) -> str | None:
+    """Human-readable date/time from the ISO 8601 input. Returns the raw string if it cannot be
+    parsed, and ``None`` when no date was supplied — never invents a date (EV-8)."""
+    if not event_date:
+        return None
+    try:
+        dt = datetime.fromisoformat(event_date)
+    except ValueError:
+        return event_date
+    return f"{dt.day} {dt.strftime('%B %Y')} · {dt.strftime('%H:%M')}"
+
+
+def build_poster_html(event: EventIn, template_id: str = DEFAULT_TEMPLATE_ID) -> str:
+    """Fill the template with the event's title, date, and image. Pure and browser-free so it is
+    unit-testable. All interpolated values are HTML-escaped (the golden set includes ``&``, quotes,
+    emoji, and other markup-significant characters)."""
+    template = _load_template(template_id)
+
+    title = html.escape(event.title)
+    kicker = html.escape(event.category) if event.category else "Event"
+
+    if event.imageUrl:
+        src = html.escape(event.imageUrl, quote=True)
+        image_block = f'<img class="poster__img" src="{src}" alt="" />'
+    else:
+        image_block = ""
+
+    date_display = _format_date(event.eventDate)
+    date_block = (
+        f'<div class="poster__date">{html.escape(date_display)}</div>' if date_display else ""
+    )
+
+    return (
+        template.replace("{{IMAGE_BLOCK}}", image_block)
+        .replace("{{KICKER}}", kicker)
+        .replace("{{TITLE}}", title)
+        .replace("{{DATE_BLOCK}}", date_block)
+    )
+
+
+# JS run in the page: shrink the title until it fits its bounded region (variable-length copy must
+# wrap and not overflow, EV-5), then report page + title layout metrics for the eval assertions.
+_MEASURE_JS = """
+(minFont) => {
+  const title = document.querySelector('.poster__title');
+  if (title) {
+    let size = parseFloat(getComputedStyle(title).fontSize);
+    const fits = () =>
+      title.scrollHeight <= title.clientHeight && title.scrollWidth <= title.clientWidth;
+    while (size > minFont && !fits()) {
+      size -= 2;
+      title.style.fontSize = size + 'px';
+    }
+  }
+  const doc = document.documentElement;
+  return {
+    scrollWidth: doc.scrollWidth,
+    scrollHeight: doc.scrollHeight,
+    titleClipped: title ? title.scrollHeight > title.clientHeight + 1 : false,
+  };
+}
+"""
+
+
+async def _render_html(html_doc: str, template_id: str) -> RenderResult:
+    """Rasterise a filled poster document to a 1080x1350 PNG and capture layout metrics."""
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch()
+        try:
+            page = await browser.new_page(
+                viewport={"width": POSTER_WIDTH, "height": POSTER_HEIGHT},
+                device_scale_factor=1,
+            )
+            await page.set_content(html_doc, wait_until="domcontentloaded")
+            metrics = await page.evaluate(_MEASURE_JS, _TITLE_MIN_FONT)
+            png = await page.screenshot(
+                clip={"x": 0, "y": 0, "width": POSTER_WIDTH, "height": POSTER_HEIGHT}
+            )
+        finally:
+            await browser.close()
+
+    return RenderResult(
+        png=png,
+        width=POSTER_WIDTH,
+        height=POSTER_HEIGHT,
+        scroll_width=int(metrics["scrollWidth"]),
+        scroll_height=int(metrics["scrollHeight"]),
+        title_clipped=bool(metrics["titleClipped"]),
+        template_id=template_id,
+    )
+
+
+async def render_poster(
+    event: EventIn, template_id: str | None = None, hint: str | None = None
+) -> RenderResult:
+    """Select a template, fill it, and render it to a PNG (+ layout metrics)."""
+    resolved = _resolve_template_id(template_id, hint)
+    document = build_poster_html(event, resolved)
+    return await _render_html(document, resolved)
+
+
+def _data_url(png: bytes) -> str:
+    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
 
 
 class PosterGenerator:
@@ -15,4 +192,9 @@ class PosterGenerator:
     async def generate(
         self, event: EventIn, options: Options, hint: str | None = None
     ) -> PosterAsset:
-        raise NotImplementedError("Phase 2d: poster")
+        result = await render_poster(event, hint=hint)
+        return PosterAsset(
+            status="ok",
+            imageUrl=_data_url(result.png),
+            templateId=result.template_id,
+        )

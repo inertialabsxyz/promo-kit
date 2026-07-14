@@ -1,8 +1,10 @@
-"""Phase 1 integration tests: the response contract, auth, and validation of the live app.
+"""Integration tests: the response contract, auth, and validation of the live app.
 
-Every generator is still a stub that raises, so each asset slot comes back ``status:"error"`` —
-which is exactly what proves the fan-out, fail-soft wrapping, and response shape are wired
-(architecture §5). Content is irrelevant here, so the stub provider is injected via conftest.
+They run with the ``StubLLMProvider`` injected via conftest. Under that stub the two
+provider-independent assets (poster renders HTML→PNG, landing is deterministic assembly) return
+``status:"ok"``, while the LLM-backed assets (social, email) receive non-JSON stub text, raise,
+and fail-soft to ``status:"error"`` — together exercising the fan-out, fail-soft wrapping, and
+response-contract shape (architecture §5).
 """
 
 from __future__ import annotations
@@ -22,14 +24,15 @@ def test_promokit_returns_exactly_the_four_asset_slots(
     assert isinstance(body["generatedAt"], str)
 
 
-def test_promokit_slots_report_error_while_generators_are_stubs(
+def test_promokit_slots_report_status_under_stub_provider(
     client: TestClient, auth_headers: dict[str, str]
 ) -> None:
     assets = client.post("/promokit", json=VALID_EVENT, headers=auth_headers).json()["assets"]
-    # Landing (Phase 2c) is implemented — its deterministic base path always returns ``ok``.
-    assert assets["landing"]["status"] == "ok"
-    # The remaining generators are still stubs, so their slots stay ``error`` (fail-soft proof).
-    for slot in ("social", "poster", "email"):
+    # Provider-independent assets render fully under the stub → ok.
+    for slot in ("poster", "landing"):
+        assert assets[slot]["status"] == "ok"
+    # LLM-backed assets get non-JSON stub text, raise, and fail-soft → error (fail-soft proof).
+    for slot in ("social", "email"):
         assert assets[slot]["status"] == "error"
         assert assets[slot]["message"]
 
@@ -67,7 +70,8 @@ def test_regenerate_dispatches_to_single_asset(
         headers=auth_headers,
     )
     assert resp.status_code == 200
-    # Dispatch works; the generator is still a stub, so this asset is an error object.
+    # Dispatch works; under the stub provider the social LLM reply isn't valid JSON, so it
+    # fails soft to an error object.
     assert resp.json()["status"] == "error"
 
 
