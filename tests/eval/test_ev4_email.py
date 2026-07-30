@@ -25,7 +25,8 @@ import pytest
 from promokit.config import Settings
 from promokit.generators.email import EmailGenerator
 from promokit.providers import use_provider
-from promokit.providers.cassette import CassetteLLMProvider
+from promokit.providers.cassette import RECORD_ENV, CassetteLLMProvider, record_enabled
+from promokit.providers.llm import AnthropicProvider, Completion
 from promokit.schemas import EmailAsset, EventIn, Options
 
 _CASSETTE_DIR = Path(__file__).parent / "cassettes" / "email"
@@ -46,6 +47,9 @@ def _generate(event: EventIn) -> EmailAsset:
         cassette_dir=_CASSETTE_DIR,
         model=settings.model,
         temperature=settings.temperature,
+        # Replay needs no real provider; the recording pass does. Without this, PROMOKIT_RECORD=1
+        # raises before any call and the email cassettes can never be written (same shape as EV-2).
+        real_provider=AnthropicProvider(settings) if record_enabled() else None,
     )
 
     async def run() -> EmailAsset:
@@ -73,3 +77,28 @@ def test_email_contract_over_golden_set(record: dict[str, Any]) -> None:
     assert "{{unsubscribe}}" in asset.bodyHtml, (
         f"{record['id']}: body must keep the unsubscribe placeholder for the host/ESP"
     )
+
+
+class _FakeRealProvider:
+    """Stands in for ``AnthropicProvider`` so the record path runs without a network call."""
+
+    async def complete(self, system: str, user: str) -> Completion:
+        payload = json.dumps({"subject": "Tea", "bodyHtml": "<p>Cake too.</p>"})
+        return Completion(text=payload, input_tokens=0, output_tokens=0)
+
+
+def test_record_mode_writes_a_cassette(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: recording must reach a real provider.
+
+    This eval previously built its ``CassetteLLMProvider`` with no ``real_provider``, so
+    ``PROMOKIT_RECORD=1`` raised before any call and the email cassettes could never be written —
+    leaving EV-4 (and the cross-asset EV-1/EV-8, which replay them) permanently red.
+    """
+    monkeypatch.setenv(RECORD_ENV, "1")
+    monkeypatch.setattr(f"{__name__}._CASSETTE_DIR", tmp_path)
+    monkeypatch.setattr(f"{__name__}.AnthropicProvider", lambda settings: _FakeRealProvider())
+
+    asset = _generate(EventIn(title="Tea", description="Cake too."))
+
+    assert asset.status == "ok", f"record pass failed: {asset.message!r}"
+    assert list(tmp_path.glob("*.json")), "record mode wrote no cassette"

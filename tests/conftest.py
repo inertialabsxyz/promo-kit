@@ -1,8 +1,13 @@
 """Shared test fixtures.
 
 The app is built with a stub provider and a known API key injected via FastAPI's
-``dependency_overrides``, so tests run offline with no real LLM. In Phase 1 every generator is a
-stub that raises before any LLM call, so ``StubLLMProvider`` is sufficient everywhere here.
+``dependency_overrides``, so tests run offline with no real LLM. ``StubLLMProvider`` is enough
+wherever LLM *content* is irrelevant (contract shape, auth, fail-soft).
+
+Cross-asset tests that need one provider to serve a whole kit use ``KitCassetteProvider``: each
+generator owns its own ``tests/eval/cassettes/<asset>/`` subdir, so a single-directory
+``CassetteLLMProvider`` cannot cover a fan-out run. Cassette keys are content hashes of the full
+request, so searching every subdir is unambiguous.
 """
 
 from __future__ import annotations
@@ -17,10 +22,54 @@ from fastapi.testclient import TestClient
 
 from promokit.app import create_app, get_provider
 from promokit.config import Settings, get_settings
-from promokit.providers import StubLLMProvider
+from promokit.providers import CassetteLLMProvider, StubLLMProvider
+from promokit.providers.llm import Completion
 
 TEST_API_KEY = "test-key"
 GOLDEN_PATH = Path(__file__).parent / "eval" / "golden" / "events.json"
+CASSETTE_ROOT = Path(__file__).parent / "eval" / "cassettes"
+
+
+class KitCassetteProvider:
+    """Replay provider for whole-kit runs: resolves a request against every per-asset subdir.
+
+    Replay only — it is never given a real provider, so it cannot reach the network. A request
+    with no cassette in any subdir raises ``FileNotFoundError``, the intended prompt-drift signal
+    (requirements §12); it is never a silent fallback.
+    """
+
+    def __init__(self, root: Path, model: str, temperature: float) -> None:
+        self._root = root
+        self._providers = [
+            CassetteLLMProvider(cassette_dir=path, model=model, temperature=temperature)
+            for path in sorted(root.iterdir())
+            if path.is_dir()
+        ]
+
+    async def complete(self, system: str, user: str) -> Completion:
+        for provider in self._providers:
+            try:
+                return await provider.complete(system, user)
+            except FileNotFoundError:
+                continue
+        raise FileNotFoundError(
+            f"No cassette for this request under any asset subdir of {self._root}. "
+            "The prompt likely changed — re-record with PROMOKIT_RECORD=1."
+        )
+
+
+# The assets whose base path calls the LLM — a whole-kit replay needs a cassette for each of them
+# (poster is pure templating; landing's polish is opt-in and degrades to the deterministic path).
+LLM_BACKED_ASSETS = ("social", "email")
+
+
+def cassettes_recorded() -> bool:
+    """True when every LLM-backed asset has recorded cassettes, so a whole kit can be replayed.
+
+    A partial recording (one asset only) cannot serve a fan-out run, so it must still skip rather
+    than fail: ``make check`` has to stay green offline.
+    """
+    return all(any((CASSETTE_ROOT / asset).glob("*.json")) for asset in LLM_BACKED_ASSETS)
 
 
 @pytest.fixture
@@ -50,3 +99,12 @@ def auth_headers() -> dict[str, str]:
 def golden_events() -> list[dict[str, Any]]:
     """The frozen golden set (requirements §12) as a list of ``{id, event}`` records."""
     return json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def kit_cassette_provider() -> KitCassetteProvider:
+    """One replay provider covering every asset's cassettes — for cross-asset (whole-kit) runs."""
+    config = Settings()
+    return KitCassetteProvider(
+        root=CASSETTE_ROOT, model=config.model, temperature=config.temperature
+    )
