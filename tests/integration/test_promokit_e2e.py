@@ -27,6 +27,7 @@ from __future__ import annotations
 import base64
 import json
 import struct
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -60,15 +61,15 @@ pytestmark = pytest.mark.skipif(not _chromium_ready(), reason=CHROMIUM_SKIP)
 ASSET_NAMES = ["social", "poster", "landing", "email"]
 AUTH = {"Authorization": f"Bearer {TEST_API_KEY}"}
 
-EVENT = {
-    "title": "Jazz Night at the Old Mill",
-    "description": "An intimate evening of live jazz featuring the Riverside Quartet.",
-    "imageUrl": "https://example.org/img/jazz-night.jpg",
-    "category": "Music",
-    "eventDate": "2026-08-01T19:00:00+01:00",
-    "venue": "The Old Mill, Riverside Hall",
-    "price": "£15",
-}
+# The fully-populated golden record, not a local copy of it: the cassette key is a hash of the
+# whole prompt, so the replay test below only resolves if the request is byte-identical to the one
+# EV-2/EV-4 recorded.
+GOLDEN_PATH = Path(__file__).parents[1] / "eval" / "golden" / "events.json"
+EVENT: dict[str, Any] = next(
+    record["event"]
+    for record in json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
+    if record["id"] == "jazz-night-full"
+)
 
 # One reply satisfying both LLM-backed parsers: social reads the three cadence keys, email reads
 # subject/bodyHtml. Keeping it single-shot avoids sniffing prompts to decide who is calling.
