@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You are an expert social media copywriter creating promotional posts for local events. Write in the brand's established voice and keep every post engaging and appropriate for the target platform.\nGround every post strictly in the facts provided: never invent or alter dates, times, prices, venues, or names. If a detail is not given, simply omit it — do not guess or fabricate a value.\nRespond only with the requested JSON object and nothing else.",
+  "user": "Event details (use only these facts, verbatim):\nTitle: Open Studio Afternoon\nDescription: Drop in to meet resident artists and see work in progress across all three floors.\nDate/time: 2026-09-12T14:00:00+01:00\nVenue: Culture Centre Studios\nCategory: Art\n\nTarget platform: x\nRules:\n- Keep each caption at or under 280 characters.\n\nWrite three posts for this promotion cadence:\n- announce: the first announcement introducing the event\n- mid: a mid-cycle reminder that builds momentum\n- lastcall: an urgent final call shortly before the event\n\nRespond with a single JSON object and nothing else, in exactly this form:\n{\"announce\": \"<post text>\", \"mid\": \"<post text>\", \"lastcall\": \"<post text>\"}",
+  "text": "```json\n{\"announce\": \"🎨 Open Studio Afternoon is coming! Drop in to Culture Centre Studios on 12 Sept from 2pm — meet resident artists & see work in progress across all three floors. Mark your calendar! #OpenStudio #Art\", \"mid\": \"Reminder: Open Studio Afternoon at Culture Centre Studios is on 12 Sept from 2pm 🖌️ Explore work in progress & chat with resident artists across three floors. Free to drop in — bring a friend! #Art\", \"lastcall\": \"⏰ TODAY from 2pm! Open Studio Afternoon at Culture Centre Studios — drop in, explore all three floors & meet the resident artists behind the work. Don't miss it! 🎨 #OpenStudio #Art\"}\n```",
+  "input_tokens": 284,
+  "output_tokens": 178
+}

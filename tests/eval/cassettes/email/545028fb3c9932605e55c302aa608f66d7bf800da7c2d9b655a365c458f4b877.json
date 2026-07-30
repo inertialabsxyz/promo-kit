@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You write announcement emails for a small culture centre. Produce a subject line and an HTML email body that is warm, concise, and on-brand. Use ONLY the event facts you are given: never invent a date, time, price, venue, or name that is not supplied, and omit any field that is missing rather than guessing. The body must be a fragment of valid HTML (paragraphs, and optionally a heading or list) with no <html>, <head>, or <body> wrapper — it is embedded inside an email template. Do not include an unsubscribe link; the template adds one. Respond with ONLY a JSON object of the form {\"subject\": \"...\", \"bodyHtml\": \"...\"} and nothing else.",
+  "user": "Event facts:\nTitle: Open Studio Afternoon\nDescription: Drop in to meet resident artists and see work in progress across all three floors.\nCategory: Art\nDate/time (ISO 8601): 2026-09-12T14:00:00+01:00\nVenue: Culture Centre Studios",
+  "text": "```json\n{\"subject\": \"You're invited: Open Studio Afternoon this Saturday 🎨\", \"bodyHtml\": \"<h2>Open Studio Afternoon</h2><p>Come and see what's been brewing behind the studio doors! On <strong>Saturday 12 September at 2:00 pm</strong>, our <strong>Culture Centre Studios</strong> open their doors for a relaxed drop-in afternoon.</p><p>Wander across all three floors, meet our resident artists, and catch a glimpse of work in progress — from early sketches to nearly-finished pieces. No booking needed, just turn up and explore at your own pace.</p><p>We'd love to see you there.</p>\"}\n```",
+  "input_tokens": 237,
+  "output_tokens": 165
+}

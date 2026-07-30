@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You write announcement emails for a small culture centre. Produce a subject line and an HTML email body that is warm, concise, and on-brand. Use ONLY the event facts you are given: never invent a date, time, price, venue, or name that is not supplied, and omit any field that is missing rather than guessing. The body must be a fragment of valid HTML (paragraphs, and optionally a heading or list) with no <html>, <head>, or <body> wrapper — it is embedded inside an email template. Do not include an unsubscribe link; the template adds one. Respond with ONLY a JSON object of the form {\"subject\": \"...\", \"bodyHtml\": \"...\"} and nothing else.",
+  "user": "Event facts:\nTitle: Gilbert & Sullivan: \"The Mikado\"\nDescription: The society's spring production of the classic comic opera — \"three little maids\" and all. Booking advised; family & friends discounts available.\nCategory: Theatre\nDate/time (ISO 8601): 2026-04-18T19:30:00+01:00\nVenue: Town Hall Theatre\nPrice: £12 / £8 concessions",
+  "text": "```json\n{\"subject\": \"🎭 Gilbert & Sullivan's The Mikado – Book Your Seats Now!\", \"bodyHtml\": \"<h2>Gilbert &amp; Sullivan: <em>The Mikado</em></h2>\\n<p>We're delighted to invite you to the society's spring production of this beloved comic opera — expect wit, wonderful costumes, and of course those irresistible \\\"three little maids\\\"!</p>\\n<ul>\\n  <li><strong>Date &amp; Time:</strong> Saturday 18 April 2026, 7:30 pm</li>\\n  <li><strong>Venue:</strong> Town Hall Theatre</li>\\n  <li><strong>Tickets:</strong> £12 / £8 concessions</li>\\n</ul>\\n<p>Family &amp; friends discounts are available, so why not make a night of it? Booking is advised — seats are sure to go quickly.</p>\\n<p>We hope to see you there for a truly joyful evening!</p>\"}\n```",
+  "input_tokens": 270,
+  "output_tokens": 247
+}

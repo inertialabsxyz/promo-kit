@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You write announcement emails for a small culture centre. Produce a subject line and an HTML email body that is warm, concise, and on-brand. Use ONLY the event facts you are given: never invent a date, time, price, venue, or name that is not supplied, and omit any field that is missing rather than guessing. The body must be a fragment of valid HTML (paragraphs, and optionally a heading or list) with no <html>, <head>, or <body> wrapper — it is embedded inside an email template. Do not include an unsubscribe link; the template adds one. Respond with ONLY a JSON object of the form {\"subject\": \"...\", \"bodyHtml\": \"...\"} and nothing else.",
+  "user": "Event facts:\nTitle: The Extraordinarily Long and Rather Overly Descriptive Annual Autumn Gathering of the Local History and Heritage Appreciation Society\nDescription: Our flagship yearly meeting with talks, tea, and a raffle.\nCategory: Community\nDate/time (ISO 8601): 2026-10-03T18:30:00+01:00",
+  "text": "```json\n{\"subject\": \"You're invited: The Annual Autumn Gathering of the Local History & Heritage Appreciation Society\", \"bodyHtml\": \"<h2>The Extraordinarily Long and Rather Overly Descriptive Annual Autumn Gathering of the Local History and Heritage Appreciation Society</h2><p>We'd love to see you at our flagship yearly meeting — an evening of talks, tea, and a raffle, all in the spirit of celebrating local history and heritage together.</p><p><strong>When:</strong> Saturday, 3 October 2026 at 6:30 pm</p><p>Come along, bring a friend, and help us make this year's gathering one to remember. We hope to see you there!</p>\"}\n```",
+  "input_tokens": 251,
+  "output_tokens": 171
+}

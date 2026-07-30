@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You write announcement emails for a small culture centre. Produce a subject line and an HTML email body that is warm, concise, and on-brand. Use ONLY the event facts you are given: never invent a date, time, price, venue, or name that is not supplied, and omit any field that is missing rather than guessing. The body must be a fragment of valid HTML (paragraphs, and optionally a heading or list) with no <html>, <head>, or <body> wrapper — it is embedded inside an email template. Do not include an unsubscribe link; the template adds one. Respond with ONLY a JSON object of the form {\"subject\": \"...\", \"bodyHtml\": \"...\"} and nothing else.",
+  "user": "Event facts:\nTitle: Spring Fundraising Gala\nDescription: A black-tie evening of dinner, live auction, and dancing in support of the centre's outreach programme.\nCategory: Fundraiser\nDate/time (ISO 8601): 2026-03-28T18:00:00+00:00\nVenue: The Grand Ballroom\nPrice: £75",
+  "text": "```json\n{\"subject\": \"You're Invited: Spring Fundraising Gala on 28 March\", \"bodyHtml\": \"<h2>Spring Fundraising Gala</h2><p>We warmly invite you to join us for a very special black-tie evening in support of the centre's outreach programme.</p><p>Enjoy a wonderful night of <strong>dinner, live auction, and dancing</strong> — all while helping us make a real difference in our community.</p><ul><li><strong>Date:</strong> Saturday, 28 March 2026</li><li><strong>Time:</strong> 6:00 pm</li><li><strong>Venue:</strong> The Grand Ballroom</li><li><strong>Tickets:</strong> £75 per person</li></ul><p>We hope to see you there for what promises to be a truly memorable evening. Secure your place soon — we'd love to celebrate with you.</p>\"}\n```",
+  "input_tokens": 256,
+  "output_tokens": 226
+}

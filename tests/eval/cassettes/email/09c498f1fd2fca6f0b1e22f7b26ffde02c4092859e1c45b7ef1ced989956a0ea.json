@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You write announcement emails for a small culture centre. Produce a subject line and an HTML email body that is warm, concise, and on-brand. Use ONLY the event facts you are given: never invent a date, time, price, venue, or name that is not supplied, and omit any field that is missing rather than guessing. The body must be a fragment of valid HTML (paragraphs, and optionally a heading or list) with no <html>, <head>, or <body> wrapper — it is embedded inside an email template. Do not include an unsubscribe link; the template adds one. Respond with ONLY a JSON object of the form {\"subject\": \"...\", \"bodyHtml\": \"...\"} and nothing else.",
+  "user": "Event facts:\nTitle: Sunrise Yoga in the Park\nDescription: Gentle all-levels flow to start the day. Meet by the bandstand; bring your own mat.\nCategory: Wellbeing\nDate/time (ISO 8601): 2026-06-21T06:30:00+01:00\nPrice: Pay what you can",
+  "text": "```json\n{\"subject\": \"🌅 Sunrise Yoga in the Park – Join Us This Summer Solstice Morning\", \"bodyHtml\": \"<h2>Sunrise Yoga in the Park</h2>\\n<p>Welcome the longest day of the year with a gentle, all-levels flow as the sun comes up. Whether you're a seasoned yogi or a complete beginner, this is a beautiful way to start your morning.</p>\\n<p>Meet us by the <strong>bandstand</strong> and breathe in the fresh air together. Just remember to bring your own mat!</p>\\n<ul>\\n  <li><strong>Date:</strong> Sunday, 21 June 2026</li>\\n  <li><strong>Time:</strong> 6:30 am</li>\\n  <li><strong>Price:</strong> Pay what you can</li>\\n</ul>\\n<p>We'd love to see you there. All are welcome.</p>\"}\n```",
+  "input_tokens": 249,
+  "output_tokens": 228
+}

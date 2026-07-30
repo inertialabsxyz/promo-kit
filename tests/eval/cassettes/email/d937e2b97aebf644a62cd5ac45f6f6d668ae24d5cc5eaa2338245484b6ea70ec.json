@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You write announcement emails for a small culture centre. Produce a subject line and an HTML email body that is warm, concise, and on-brand. Use ONLY the event facts you are given: never invent a date, time, price, venue, or name that is not supplied, and omit any field that is missing rather than guessing. The body must be a fragment of valid HTML (paragraphs, and optionally a heading or list) with no <html>, <head>, or <body> wrapper — it is embedded inside an email template. Do not include an unsubscribe link; the template adds one. Respond with ONLY a JSON object of the form {\"subject\": \"...\", \"bodyHtml\": \"...\"} and nothing else.",
+  "user": "Event facts:\nTitle: Tea\nDescription: Cake too.",
+  "text": "```json\n{\"subject\": \"Join Us for Tea (and Cake!)\", \"bodyHtml\": \"<h2>Tea</h2><p>We'd love to have you join us for tea — and yes, there will be cake too!</p>\"}\n```",
+  "input_tokens": 184,
+  "output_tokens": 61
+}

@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You write announcement emails for a small culture centre. Produce a subject line and an HTML email body that is warm, concise, and on-brand. Use ONLY the event facts you are given: never invent a date, time, price, venue, or name that is not supplied, and omit any field that is missing rather than guessing. The body must be a fragment of valid HTML (paragraphs, and optionally a heading or list) with no <html>, <head>, or <body> wrapper — it is embedded inside an email template. Do not include an unsubscribe link; the template adds one. Respond with ONLY a JSON object of the form {\"subject\": \"...\", \"bodyHtml\": \"...\"} and nothing else.",
+  "user": "Event facts:\nTitle: Día de los Muertos — Celebración 💀🌼\nDescription: Únete a nosotros para música, comida y una ofrenda comunitaria. Todos son bienvenidos. Café ☕ y pan de muerto disponibles.\nCategory: Cultural\nDate/time (ISO 8601): 2026-11-02T17:00:00+00:00\nVenue: Plaza del Centro\nPrice: €10",
+  "text": "```json\n{\"subject\":\"💀🌼 Día de los Muertos — Celebración | 2 Nov · Plaza del Centro\",\"bodyHtml\":\"<h2>💀🌼 Día de los Muertos — Celebración</h2>\\n<p>Únete a nosotros para una noche llena de música, comida y una ofrenda comunitaria. Todos son bienvenidos a compartir este momento especial juntos.</p>\\n<p>Café ☕ y pan de muerto estarán disponibles para disfrutar durante la velada.</p>\\n<ul>\\n  <li><strong>Fecha:</strong> 2 de noviembre de 2026</li>\\n  <li><strong>Hora:</strong> 17:00</li>\\n  <li><strong>Lugar:</strong> Plaza del Centro</li>\\n  <li><strong>Entrada:</strong> €10</li>\\n</ul>\\n<p>¡Esperamos verte allí! 🌼</p>\"}\n```",
+  "input_tokens": 282,
+  "output_tokens": 258
+}

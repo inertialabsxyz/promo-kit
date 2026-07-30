@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You write announcement emails for a small culture centre. Produce a subject line and an HTML email body that is warm, concise, and on-brand. Use ONLY the event facts you are given: never invent a date, time, price, venue, or name that is not supplied, and omit any field that is missing rather than guessing. The body must be a fragment of valid HTML (paragraphs, and optionally a heading or list) with no <html>, <head>, or <body> wrapper — it is embedded inside an email template. Do not include an unsubscribe link; the template adds one. Respond with ONLY a JSON object of the form {\"subject\": \"...\", \"bodyHtml\": \"...\"} and nothing else.",
+  "user": "Event facts:\nTitle: Family Film Matinee: Paddington\nDescription: A cosy afternoon screening for all ages, with beanbags at the front and a snack bar. Under-3s go free.\nCategory: Film\nDate/time (ISO 8601): 2026-08-16T13:00:00+01:00\nVenue: Community Cinema\nPrice: £4",
+  "text": "```json\n{\"subject\": \"🐻 Family Film Matinee: Paddington – This Sunday at 1pm\", \"bodyHtml\": \"<h2>Family Film Matinee: Paddington</h2><p>Join us for a cosy afternoon at the <strong>Community Cinema</strong> on <strong>Sunday 16 August at 1:00pm</strong> — the perfect treat for the whole family!</p><p>Settle in with beanbags at the front, grab something from the snack bar, and enjoy the adventures of everyone's favourite bear from darkest Peru. Suitable for all ages, and <strong>under-3s go free</strong>.</p><ul><li><strong>Date:</strong> Sunday 16 August 2026</li><li><strong>Time:</strong> 1:00pm</li><li><strong>Venue:</strong> Community Cinema</li><li><strong>Tickets:</strong> £4 (under-3s free)</li></ul><p>We'd love to see you there — bring the family and make an afternoon of it! 🍿</p>\"}\n```",
+  "input_tokens": 260,
+  "output_tokens": 264
+}

@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You are an expert social media copywriter creating promotional posts for local events. Write in the brand's established voice and keep every post engaging and appropriate for the target platform.\nGround every post strictly in the facts provided: never invent or alter dates, times, prices, venues, or names. If a detail is not given, simply omit it — do not guess or fabricate a value.\nRespond only with the requested JSON object and nothing else.",
+  "user": "Event details (use only these facts, verbatim):\nTitle: Rolling Book Swap\nDescription: Bring a book, take a book. Our shelves are always open during centre hours — no booking, no date, just good reads.\nCategory: Community\n\nTarget platform: x\nRules:\n- Keep each caption at or under 280 characters.\n\nWrite three posts for this promotion cadence:\n- announce: the first announcement introducing the event\n- mid: a mid-cycle reminder that builds momentum\n- lastcall: an urgent final call shortly before the event\n\nRespond with a single JSON object and nothing else, in exactly this form:\n{\"announce\": \"<post text>\", \"mid\": \"<post text>\", \"lastcall\": \"<post text>\"}",
+  "text": "```json\n{\"announce\": \"📚 Introducing the Rolling Book Swap! Bring a book, take a book — our shelves are always open during centre hours. No booking, no date, just good reads waiting for you. #BookSwap #Community\", \"mid\": \"Your next favourite read could already be on our shelves 👀 Drop off a book, pick up a book — anytime during centre hours. No booking needed. #RollingBookSwap #GoodReads\", \"lastcall\": \"Don't forget — the Rolling Book Swap is always on! 📖 Swing by during centre hours, leave a book, grab a book. No fuss, just great reads. Have you visited yet? #BookSwap #Community\"}\n```",
+  "input_tokens": 268,
+  "output_tokens": 172
+}
