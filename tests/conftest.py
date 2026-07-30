@@ -58,9 +58,18 @@ class KitCassetteProvider:
         )
 
 
+# The assets whose base path calls the LLM — a whole-kit replay needs a cassette for each of them
+# (poster is pure templating; landing's polish is opt-in and degrades to the deterministic path).
+LLM_BACKED_ASSETS = ("social", "email")
+
+
 def cassettes_recorded() -> bool:
-    """True when at least one asset cassette has been recorded and committed."""
-    return CASSETTE_ROOT.exists() and any(CASSETTE_ROOT.glob("*/*.json"))
+    """True when every LLM-backed asset has recorded cassettes, so a whole kit can be replayed.
+
+    A partial recording (one asset only) cannot serve a fan-out run, so it must still skip rather
+    than fail: ``make check`` has to stay green offline.
+    """
+    return all(any((CASSETTE_ROOT / asset).glob("*.json")) for asset in LLM_BACKED_ASSETS)
 
 
 @pytest.fixture
