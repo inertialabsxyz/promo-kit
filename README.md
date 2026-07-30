@@ -224,6 +224,11 @@ Record cassettes once, on a machine with a provider key, then commit them:
 PROMOKIT_RECORD=1 PROMOKIT_ANTHROPIC_API_KEY=sk-ant-... make test-eval
 ```
 
+EV-2 and EV-4 own the social and email cassettes and write them in that pass. The cross-asset
+evals (EV-1, EV-8) and the whole-kit integration test are **replay-only** — they reuse those same
+cassettes rather than recording their own, so they error during the recording pass. Re-run
+`make test-eval` normally afterwards and everything replays offline.
+
 ---
 
 ## Layout
