@@ -50,7 +50,9 @@ GOLDEN_IDS = [record["id"] for record in GOLDEN]
 PLATFORMS = ["instagram", "x"]
 
 # Classes of value a model could plausibly fabricate and that a reader would act on.
-_MONEY_RE = re.compile(r"[£€$]\s?\d[\d,]*(?:\.\d{1,2})?")
+# A money amount must end on a digit: the inner group keeps thousands separators (£1,500) while
+# refusing to swallow sentence punctuation, so "tickets are £5, doors at 7" yields "£5", not "£5,".
+_MONEY_RE = re.compile(r"[£€$]\s?\d(?:[\d,]*\d)?(?:\.\d{1,2})?")
 _YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
 _ISO_DATE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 _TAG_RE = re.compile(r"<[^>]+>")
