@@ -38,6 +38,36 @@ def test_max_tokens_fits_the_largest_social_reply() -> None:
     )
 
 
+# The slowest single provider completion measured against the live provider over the golden set
+# (Instagram, `long-description`) — see `docs/latency-baseline.md`. Every timeout below is sized
+# against this number rather than guessed.
+MEASURED_SLOWEST_COMPLETION_SECONDS = 25.7
+
+
+def test_asset_timeout_exceeds_the_slowest_measured_generator() -> None:
+    # Regression: at asset_timeout_seconds=20.0 the social slot timed out on *every* sampled live
+    # request (20.06s at best, 26.58s median) and failed soft to status:"error" — invisibly, because
+    # cassette replay is instant and the offline suite never sees a real round trip. A budget below
+    # the slowest completion the service can legitimately produce guarantees that failure.
+    assert Settings().asset_timeout_seconds > MEASURED_SLOWEST_COMPLETION_SECONDS
+
+
+def test_provider_retry_window_fits_inside_the_asset_budget() -> None:
+    # Architecture §11 requires provider errors to be "retried with backoff a small number of times
+    # within the asset's timeout". Bound both halves: one attempt may not outlive the per-asset
+    # budget, and the worst realistic retry path must still fit inside it.
+    settings = Settings()
+    assert MEASURED_SLOWEST_COMPLETION_SECONDS < settings.provider_timeout_seconds
+    assert settings.provider_timeout_seconds < settings.asset_timeout_seconds
+
+    # Retryable errors (429/5xx/connection) fail fast, so the worst realistic path is that many
+    # quick failures plus one full-length completion.
+    fast_failure_with_backoff = 3.0
+    window = settings.provider_max_retries * fast_failure_with_backoff
+    window += MEASURED_SLOWEST_COMPLETION_SECONDS
+    assert window <= settings.asset_timeout_seconds
+
+
 def test_secret_values_are_masked_in_repr() -> None:
     settings = Settings(api_key="super-secret", anthropic_api_key="provider-secret")
     text = repr(settings)

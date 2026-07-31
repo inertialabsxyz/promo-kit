@@ -36,13 +36,25 @@ class Settings(BaseSettings):
     # each allowed up to 2,200 characters (FR-2/EV-2). At 1024 the model was cut off mid-caption
     # and the reply failed to parse — a ceiling, not a target, so short replies cost no more.
     max_tokens: int = 4096
+    # Retry budget for provider errors (429/5xx/connection), bounded to fit inside
+    # `asset_timeout_seconds` (architecture §11). One retry, not the SDK's default of two: a full
+    # completion costs up to 25.7s, so two full attempts fit in no sane synchronous budget, while
+    # retryable errors fail fast (~2s + backoff) and leave room for one real attempt.
+    provider_max_retries: int = 1
+    # Per-attempt request timeout. Above the slowest measured completion (25.7s) and below
+    # `asset_timeout_seconds`, so a hung attempt cannot consume the whole per-asset budget — the
+    # SDK's own default is 600s, thirty times the budget it is supposed to fit inside.
+    provider_timeout_seconds: float = 35.0
 
     # Secrets — masked in logs/reprs (NFR-6).
     anthropic_api_key: SecretStr = SecretStr("")  # provider key, server-side only
     api_key: SecretStr = SecretStr("")  # server auth key clients present in Authorization
 
     # Orchestration.
-    asset_timeout_seconds: float = 20.0  # per-generator timeout (FR-9, NFR-2)
+    # Per-generator timeout (FR-9, NFR-2). Measured, not estimated — see `docs/latency-baseline.md`:
+    # the slowest single provider call was 25.7s and social projects to a 21.1s median even after
+    # its platform calls go concurrent, so the original 20.0 failed every sampled live request.
+    asset_timeout_seconds: float = 45.0
     platforms: list[str] = Field(default_factory=lambda: ["instagram", "x"])
 
     # Asset resources.

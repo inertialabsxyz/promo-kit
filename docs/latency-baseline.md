@@ -10,9 +10,11 @@ which had never been validated against a live provider for any generator. It clo
 critical path in [`production-checklist.md`](production-checklist.md) and supplies the numbers
 blockers 2, 3, 4, and 6 depend on.
 
-Measurement only: no source file was changed. The harness (`scripts/measure_latency.py`) called the
-generators directly — outside `orchestrator._run_generator`'s `asyncio.wait_for` — so the 20s budget
-under test never truncated a measurement.
+Every number below was measured against `asset_timeout_seconds = 20.0`, the value in force at the
+time. The harness (`scripts/measure_latency.py`, deleted after the run) called the generators
+directly — outside `orchestrator._run_generator`'s `asyncio.wait_for` — so the budget under test
+never truncated a measurement. The three config changes the data argues for are listed at the end
+and are applied in the same change as this document; no other source file was touched.
 
 ## Method and context
 
@@ -145,9 +147,10 @@ Reasoning, in the order the budget is consumed:
 - 45s stays inside NFR-2's synchronous model and below any sane proxy timeout (blocker 8 asks for
   proxy timeouts "above the ~20s worst case" — that figure needs updating to ~45s too).
 
-Phase 1 owns `config.py` and should apply this. Per the checklist's critical-path step 0, this
-finding **supersedes issue #4's "Do Not Touch: `config.py`" constraint** — the issue assumes
-concurrency alone closes the gap, and the measurement below shows it does not.
+**Applied in this change.** Per the checklist's critical-path step 0, this finding **supersedes
+issue #4's "Do Not Touch: `config.py`" constraint** — the issue assumes concurrency alone closes the
+gap, and the measurement below shows it does not. `config.py` is otherwise Phase 1's to write, so
+Phase 1 should treat these three fields as already present rather than adding them again.
 
 ### 2. Retries: `max_retries = 1`, per-attempt timeout 35s
 
@@ -205,11 +208,22 @@ proxy/gateway timeouts must be set **above 45s** (blocker 8), and blocker 5's pe
 logging should be in place before the next latency claim is made, so this document can be replaced
 by production data rather than a repeat of this exercise.
 
-## Summary of recommended config changes (Phase 1 owns these)
+## Summary of config changes
 
-| Setting | Today | Recommended | Why |
+Applied to `src/promokit/config.py` in this change, with `tests/unit/test_config.py` guarding each
+number against the measurement rather than against a literal:
+
+| Setting | Was | Now | Why |
 |---|---|---|---|
 | `asset_timeout_seconds` | 20.0 | **45.0** | Slowest measured completion 25.68s; concurrent social projects to 21.1s median |
 | `provider_max_retries` | SDK default 2 | **1** | Two full attempts (2 × 25.7s) cannot fit any sync budget |
-| provider per-attempt timeout | SDK default 600s | **35.0** | Above max completion (25.68s), below the asset budget |
+| `provider_timeout_seconds` | SDK default 600s | **35.0** | Above max completion (25.68s), below the asset budget |
+
+`provider_max_retries` and `provider_timeout_seconds` are inert until the provider adapter reads
+them — that wiring is Phase 2c's (blocker 6), and this document is where it gets its numbers.
+
+Still outstanding, outside this repo:
+
+| Setting | Was | Should be | Why |
+|---|---|---|---|
 | Proxy/gateway timeout (blocker 8) | "above ~20s" | **above 45s** | Must sit above the new asset budget |
