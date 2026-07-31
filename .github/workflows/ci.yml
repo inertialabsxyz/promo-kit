@@ -1,0 +1,162 @@
+# promo-kit CI — the repo's own gates, run somewhere other than a laptop.
+#
+# `make check` and `make test-eval` are mandated by `.claude/rules/testing.md` as the pre-commit
+# and pre-PR gates, and until this workflow existed neither had ever run anywhere but a developer's
+# machine (production checklist blocker 7). Three jobs:
+#
+#   check   — lint + type-check + unit/integration, on every push and pull request.
+#   eval    — the Layer 1 contract evals, on pull requests that touch what they cover.
+#   docker  — builds and *serves* the deployable image, so blocker 1 stays true.
+#
+# Python is pinned to **3.12**: the interpreter in the Playwright base image the container is built
+# from (see `Dockerfile` and `docs/deployment.md`), so CI and production agree. `pyproject.toml`
+# declares `requires-python = ">=3.11"` and mypy targets 3.11, both of which 3.12 satisfies; the
+# local development venv is 3.14, which no Playwright base image ships.
+
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+# Recording makes live, billed provider calls and rewrites the committed cassettes. Pinning the
+# variable to empty here means no inherited environment can switch it on; every job that runs tests
+# additionally asserts it (see the "no cassette recording" step) rather than trusting its absence.
+env:
+  PROMOKIT_RECORD: ""
+  UV_PYTHON: "3.12"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: make check (Python 3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Assert no cassette recording
+        run: |
+          if [ -n "${PROMOKIT_RECORD}" ]; then
+            echo "PROMOKIT_RECORD is set — a recording pass makes live billed provider calls" >&2
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+
+      # EV-5 and the poster integration tests render a real PNG, so the browser is not optional.
+      - name: Install Chromium
+        run: uv run playwright install --with-deps chromium
+
+      - name: Confirm the pinned interpreter
+        run: uv run python -c "import sys; assert sys.version_info[:2] == (3, 12), sys.version"
+
+      - run: make check
+
+  # `make test-eval` replays committed cassettes and runs fully offline, but it drives the whole
+  # pipeline (LLM replay + Playwright) and is slower, so it is scoped to the changes it actually
+  # covers — prompts and generators, the provider adapters, the response schema, the templates the
+  # assets are rendered from, and the eval suite itself.
+  eval-scope:
+    name: Does this PR need the evals?
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      needed: ${{ steps.decide.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: decide
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed="$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}")"
+          echo "Changed files:"; echo "${changed}"
+          if echo "${changed}" | grep -Eq '^(src/promokit/generators/|src/promokit/providers/|src/promokit/schemas\.py$|templates/|tests/eval/)'; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  eval:
+    name: make test-eval
+    needs: eval-scope
+    if: needs.eval-scope.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Assert no cassette recording
+        run: |
+          if [ -n "${PROMOKIT_RECORD}" ]; then
+            echo "PROMOKIT_RECORD is set — a recording pass makes live billed provider calls" >&2
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+
+      - name: Install Chromium
+        run: uv run playwright install --with-deps chromium
+
+      - run: make test-eval
+
+      # A recording pass would rewrite the committed cassettes in place. Nothing above should be
+      # able to, but the cheapest proof that nothing did is that the tree is still clean.
+      - name: Cassettes are replayed, never rewritten
+        run: git diff --exit-code -- tests/eval/cassettes tests/eval/golden
+
+  # NFR-8: the deployable artifact. Building it on every change is what stops the Dockerfile
+  # rotting; serving `/health` from the built image is what makes the build mean something.
+  docker:
+    name: Build and serve the image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: make docker-build
+
+      - name: Serve the image and probe it
+        run: |
+          make docker-run
+          for _ in $(seq 1 30); do
+            if curl -fsS localhost:8000/health | grep -q '"status":"ok"'; then
+              echo "health ok"; break
+            fi
+            sleep 2
+          done
+          curl -fsS localhost:8000/health | grep -q '"status":"ok"'
+
+          # The templates resolve from the image's own path, not the repo-layout fallback that
+          # does not exist for a site-packages install (checklist blocker 1).
+          docker exec promo-kit python -c \
+            "from promokit.generators.poster import available_templates as t; assert t(), 'no poster templates in the image'"
+
+          # Chromium under root in a container is a needless privilege.
+          test "$(docker exec promo-kit id -u)" != "0"
+
+      - name: Stop the container
+        if: always()
+        run: docker stop promo-kit || true
