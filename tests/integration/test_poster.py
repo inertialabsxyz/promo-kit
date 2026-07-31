@@ -274,3 +274,25 @@ async def test_a_dead_browser_is_replaced_rather_than_handed_out_again() -> None
 
     assert (result.width, result.height) == (POSTER_WIDTH, POSTER_HEIGHT)
     assert await browser_pool.get_browser() is not first
+
+
+@pytest.mark.asyncio
+async def test_a_browser_that_will_not_launch_does_not_stop_the_service_starting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Startup must survive an unlaunchable Chromium: three of the four generators need no
+    browser, so a launch failure belongs in the poster's own slot (FR-9), not in the lifespan.
+    Without this the whole service would refuse to start and every asset would be lost."""
+    await browser_pool.stop_browser()
+
+    def refuses_to_launch() -> Any:
+        raise RuntimeError("chromium is missing")
+
+    monkeypatch.setattr(browser_pool, "async_playwright", refuses_to_launch)
+
+    await browser_pool.start_browser(Settings())  # must not raise
+
+    # ...and the failure is not cached: once the browser can launch again, renders resume.
+    monkeypatch.undo()
+    result = await render_poster(PLAIN_EVENT)
+    assert (result.width, result.height) == (POSTER_WIDTH, POSTER_HEIGHT)
