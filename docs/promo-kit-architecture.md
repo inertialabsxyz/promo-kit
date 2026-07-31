@@ -202,9 +202,9 @@ Single containerised Python service (FastAPI on an ASGI server such as uvicorn),
 ## 11. Failure handling
 
 - Per-asset timeouts; a slow/failing generator yields `status:"error"` for that asset only.
-- Provider errors retried with backoff a small number of times within the asset's timeout.
-- Overall request succeeds (`200`) as long as at least the orchestrator runs; total upstream outage → `502`.
-- All failures logged with correlation id for tracing.
+- Provider errors retried with backoff a small number of times within the asset's timeout. `Settings.provider_max_retries` (1) and `Settings.provider_timeout_seconds` (35s) are passed explicitly to the provider client; the sizing that keeps a retry inside `asset_timeout_seconds` (45s) is derived in [`latency-baseline.md`](latency-baseline.md) Conclusion 2. A hung first attempt burns the whole per-attempt timeout and leaves no room for a retry, so the asset fails soft at 45s — correct FR-9 behaviour, not a regression.
+- Overall request succeeds (`200`) as long as the orchestrator runs. **A total upstream outage is also a `200`**, with every provider-backed asset reporting `status:"error"` and the deterministic assets (landing, poster) still returning usable output. An earlier draft of this section specified `502`; FR-9 is the stronger requirement and a partial kit is more useful to the host than an error, so fail-soft wins and the service never returns `502` for a provider failure. Callers detect an outage from the per-asset `status` fields, which they must already read, rather than from the HTTP status. Pinned by `tests/integration/test_observability_api.py`.
+- All failures logged with correlation id for tracing (`observability.log_asset`, called from `orchestrator._run_generator`).
 
 ---
 
