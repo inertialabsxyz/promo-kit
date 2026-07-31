@@ -5,11 +5,13 @@
 structured ``400`` ``{error, details}`` — never a ``500`` (EV-6, FR-10); missing/invalid auth is
 ``401``. The provider is wired via dependency injection so tests can inject a ``StubLLMProvider``.
 
-**This module is frozen.** The browser lifecycle (Phase 2b), observability (Phase 2c) and rate
-limiting (Phase 2d) are already wired here against inert stubs — a lifespan calling the browser
-hooks, a middleware calling the observability hooks, and a rate-limit dependency on both POST
-routes. Each of those phases implements only its own module; none needs to edit this file, which
-is what lets them run in parallel.
+This module was frozen for the parallel phases: the browser lifecycle (Phase 2b), observability
+(Phase 2c) and rate limiting (Phase 2d) were all wired here against inert stubs — a lifespan
+calling the browser hooks, a middleware calling the observability hooks, and a rate-limit
+dependency on both POST routes — so each phase implemented only its own module and none needed to
+edit this file. **The freeze ended with the integration phase**, whose one change was to pass the
+inbound ``X-Request-ID`` header into ``new_correlation_id``: Phase 2c implemented and tested the
+argument, but could not reach the request headers from behind the frozen zero-argument call.
 """
 
 from __future__ import annotations
@@ -65,8 +67,12 @@ def create_app() -> FastAPI:
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         # One correlation id per request, carried on request.state so downstream code can tie its
-        # own log lines to this request (NFR-4, architecture §11).
-        correlation_id = observability.new_correlation_id()
+        # own log lines to this request (NFR-4, architecture §11). A well-formed inbound
+        # `X-Request-ID` is adopted so the host's own trace spans both services; the header is
+        # untrusted input and is bounded and charset-checked by `new_correlation_id`.
+        correlation_id = observability.new_correlation_id(
+            request.headers.get(observability.REQUEST_ID_HEADER)
+        )
         request.state.correlation_id = correlation_id
         started = time.perf_counter()
         try:
