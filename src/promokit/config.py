@@ -57,6 +57,43 @@ class Settings(BaseSettings):
     asset_timeout_seconds: float = 45.0
     platforms: list[str] = Field(default_factory=lambda: ["instagram", "x"])
 
+    # Input bounds (architecture §10: input is "validated and length-bounded before prompting").
+    # `schemas.py` reads these to build the request contract's constraints, so a violation surfaces
+    # as the structured 400, never a 500 (EV-6, FR-10). Every cap sits well above the golden set's
+    # maxima (title 133, description 517) so no golden event is truncated and no cassette key
+    # changes — `tests/unit/test_schemas.py` proves it against the frozen set.
+    max_title_chars: int = 300
+    max_description_chars: int = 5000
+    # Short optional fields: category, eventDate, venue, price, imageUrl. Sized for a long URL,
+    # which is the only one of the five that legitimately runs past a couple of hundred characters.
+    max_short_field_chars: int = 512
+    max_hint_chars: int = 500  # regenerate's steering hint (FR-7)
+    # Each URL entry is a separate outbound fetch, so the count is an amplification vector.
+    max_brand_voice_examples: int = 10
+    # Ceiling on one brand-voice snippet, pasted or fetched — few-shot examples are posts, not
+    # documents, and everything here is pasted verbatim into a prompt at the service's cost.
+    max_brand_voice_chars: int = 5000
+    # `platforms` is an allowlist of exactly the two supported values (FR-2); the cap stops a
+    # request repeating them to fan out to N LLM calls.
+    max_platforms: int = 2
+
+    # Brand-voice link fetching (FR-8 enrichment, and the SSRF half of architecture §10).
+    brand_voice_fetch_timeout_seconds: float = 5.0
+    brand_voice_max_bytes: int = 1_000_000  # 1MB of HTML is far more than a post needs
+    # Private, loopback and link-local hosts are blocked by default: a caller-supplied URL must not
+    # be able to reach cloud metadata or an internal address. Only relax this on a trusted network.
+    brand_voice_allow_private_hosts: bool = False
+
+    # Concurrency & memory — decided once here, per the production checklist's critical path.
+    # Chromium is ~300MB resident per concurrent render (architecture §9), so this bound is what
+    # keeps the container's peak memory a function of config rather than of caller behaviour.
+    max_concurrent_renders: int = 2  # read by the browser lifecycle (Phase 2b)
+    rate_limit_per_minute: int = 60  # per API key, at the edge (Phase 2d)
+
+    # Observability (NFR-4, NFR-5) — read by the logging setup (Phase 2c).
+    log_level: str = "INFO"
+    log_json: bool = True  # structured JSON lines in production; set False for readable local logs
+
     # Asset resources.
     poster_template_dir: Path = Path("templates/poster")
     cassette_dir: Path = Path("tests/eval/cassettes")
