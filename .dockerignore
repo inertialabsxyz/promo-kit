@@ -1,0 +1,42 @@
+# Build context exclusions. The image ships the package, the templates and the lockfile — nothing
+# else. Anything secret or host-specific must stay out of the context entirely, not merely out of
+# the final layer (docs/deployment.md).
+
+# Secrets — never baked into an image; the deploy platform's secret store supplies these.
+.env
+.env.*
+
+# Host virtualenv: a 3.14 macOS venv, useless and large inside a linux/3.12 image.
+.venv/
+venv/
+
+# VCS and agent scaffolding.
+.git/
+.gitignore
+.github/
+.claude/
+prompts/
+
+# Byte-compiled / build artifacts.
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Tool caches.
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Tests, docs and dev tooling: not part of the runtime artifact.
+tests/
+docs/
+Makefile
+README.md
+CLAUDE.md
+pyrightconfig.json
+Dockerfile
+.dockerignore
