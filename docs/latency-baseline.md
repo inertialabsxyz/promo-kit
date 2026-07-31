@@ -102,6 +102,14 @@ So with fast, reachable URLs the synchronous `httpx.get` cost 0.27s; the remaini
 delta is the LLM doing more work — fetched page text roughly doubled the social prompt (314→889
 input tokens) and the longest reply grew from 577 to 989 output tokens.
 
+**Both kit figures are lower than social's own 27.15s on the same event** (`jazz-night-full`, in the
+per-generator table above), and the reason is worth recording: supplying brand-voice examples made
+the model write *shorter* captions. The Instagram call went from 1,069 output tokens / 21.92s with no
+examples to 577 / 11.84s with two pasted ones. That is the same output-tokens-drive-latency
+relationship as everywhere else in this document, not run-to-run variance — but it means the
+full-kit numbers here are **not** a bare-request baseline. A request with no `brandVoiceExamples` is
+paced by social at ~27s, as the per-generator table shows.
+
 That does **not** clear blocker 4. The risk is the tail, not the median: `_fetch_text` has a 5s
 per-URL timeout and runs **synchronously on the event loop**, so two slow or unreachable URLs stall
 for 10.02s and that stall is charged to **all four assets simultaneously** — poster and landing,
@@ -196,7 +204,8 @@ scope" is *"measured p95 latency exceeds what the host's background job tolerate
 
 - Measured full-kit wall clock today: **16.73s** (pasted brand voice) / **23.49s** (URL brand voice).
   The orchestrator already `gather()`s the four generators, so kit latency ≈ the slowest asset,
-  which is always social.
+  which is always social. Both runs supplied brand-voice examples, which shortened the social copy —
+  a bare request is paced by social's own **26.58s** median instead (see the brand-voice section).
 - After Phase 2a: projected **≈15–26s**, median **≈21s** (item 3's table), with a 45s ceiling
   before the asset fails soft. A pathological brand-voice fetch adds up to 10s until blocker 4
   lands.
