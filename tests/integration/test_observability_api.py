@@ -12,6 +12,8 @@ partial kit, never ``502`` (see the §11 note amended by this phase).
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import pytest
@@ -73,11 +75,21 @@ class _UsageProvider:
         return Completion(text=reply, input_tokens=100, output_tokens=25)
 
 
-def _client(provider: Any) -> TestClient:
+@contextmanager
+def _client(provider: Any) -> Iterator[TestClient]:
+    """An **entered** ``TestClient`` for an app wired to ``provider``.
+
+    Entering matters: it runs the app's lifespan, which starts the process-wide render browser and
+    — the part this suite depends on — stops it exactly once. A merely-constructed client skips the
+    lifespan and spins a fresh event loop per request, so the shared browser is started lazily on
+    one request's loop, never stopped, and the next test to touch it blocks on a dead loop. Same
+    reason ``conftest.client`` is entered.
+    """
     app: FastAPI = create_app()
     app.dependency_overrides[get_settings] = lambda: Settings(api_key=TEST_API_KEY)
     app.dependency_overrides[get_provider] = lambda: provider
-    return TestClient(app)
+    with TestClient(app) as test_client:
+        yield test_client
 
 
 def _events(entries: list[dict[str, Any]], name: str) -> list[dict[str, Any]]:
@@ -97,8 +109,8 @@ def test_a_failing_generator_is_logged_not_only_returned(
         "promokit.orchestrator.REGISTRY", dict(REGISTRY) | {failing: _FailingGenerator(failing)}
     )
 
-    with capture_logs() as entries:
-        response = _client(_UsageProvider()).post("/promokit", json={"event": EVENT}, headers=AUTH)
+    with _client(_UsageProvider()) as client, capture_logs() as entries:
+        response = client.post("/promokit", json={"event": EVENT}, headers=AUTH)
 
     # Fail-soft is unchanged: the slot errors, the request still succeeds (FR-9, EV-7).
     assert response.status_code == 200
@@ -130,16 +142,13 @@ def test_a_timeout_is_distinguishable_from_a_generator_exception(
     monkeypatch.setattr(
         "promokit.orchestrator.REGISTRY", dict(REGISTRY) | {"landing": _HangingGenerator()}
     )
-    app = create_app()
-    app.dependency_overrides[get_settings] = lambda: Settings(api_key=TEST_API_KEY)
-    app.dependency_overrides[get_provider] = lambda: _UsageProvider()
     monkeypatch.setattr(
         "promokit.orchestrator.get_settings",
         lambda: Settings(api_key=TEST_API_KEY, asset_timeout_seconds=0.05),
     )
 
-    with capture_logs() as entries:
-        response = TestClient(app).post("/promokit", json={"event": EVENT}, headers=AUTH)
+    with _client(_UsageProvider()) as client, capture_logs() as entries:
+        response = client.post("/promokit", json={"event": EVENT}, headers=AUTH)
 
     assert response.status_code == 200
     landing = [entry for entry in _events(entries, "asset") if entry["asset"] == "landing"]
@@ -151,8 +160,8 @@ def test_a_timeout_is_distinguishable_from_a_generator_exception(
 
 
 def test_one_request_event_and_one_event_per_asset_share_a_correlation_id() -> None:
-    with capture_logs() as entries:
-        response = _client(_UsageProvider()).post("/promokit", json={"event": EVENT}, headers=AUTH)
+    with _client(_UsageProvider()) as client, capture_logs() as entries:
+        response = client.post("/promokit", json={"event": EVENT}, headers=AUTH)
 
     assert response.status_code == 200
     requests = _events(entries, "request")
@@ -182,8 +191,8 @@ def test_inbound_request_id_header_is_not_wired_through_yet() -> None:
 
     When that lands, this test flips to asserting the header *is* adopted.
     """
-    with capture_logs() as entries:
-        _client(_UsageProvider()).post(
+    with _client(_UsageProvider()) as client, capture_logs() as entries:
+        client.post(
             "/promokit",
             json={"event": EVENT},
             headers=AUTH | {"X-Request-ID": "host-trace-99"},
@@ -193,8 +202,7 @@ def test_inbound_request_id_header_is_not_wired_through_yet() -> None:
 
 
 def test_each_request_gets_its_own_correlation_id() -> None:
-    client = _client(_UsageProvider())
-    with capture_logs() as entries:
+    with _client(_UsageProvider()) as client, capture_logs() as entries:
         client.post("/promokit", json={"event": EVENT}, headers=AUTH)
         client.post("/promokit", json={"event": EVENT}, headers=AUTH)
 
@@ -207,8 +215,8 @@ def test_each_request_gets_its_own_correlation_id() -> None:
 
 
 def test_request_event_aggregates_token_usage_across_every_provider_call() -> None:
-    with capture_logs() as entries:
-        _client(_UsageProvider()).post("/promokit", json={"event": EVENT}, headers=AUTH)
+    with _client(_UsageProvider()) as client, capture_logs() as entries:
+        client.post("/promokit", json={"event": EVENT}, headers=AUTH)
 
     (request_event,) = _events(entries, "request")
     asset_events = _events(entries, "asset")
@@ -221,8 +229,8 @@ def test_request_event_aggregates_token_usage_across_every_provider_call() -> No
 
 
 def test_regenerate_also_accounts_for_its_tokens() -> None:
-    with capture_logs() as entries:
-        response = _client(_UsageProvider()).post(
+    with _client(_UsageProvider()) as client, capture_logs() as entries:
+        response = client.post(
             "/promokit/regenerate",
             json={"asset": "social", "event": EVENT, "options": {"tweakHint": "more playful"}},
             headers=AUTH,
@@ -240,10 +248,8 @@ def test_total_provider_outage_returns_200_with_a_partial_kit() -> None:
     # §11 originally described a 502. FR-9 is the stronger requirement and a partial kit is more
     # useful to the host than an error, so the fail-soft 200 is the contract; §11 is amended to
     # match. This test is what stops the 502 being reintroduced by accident.
-    with capture_logs() as entries:
-        response = _client(_UnreachableProvider()).post(
-            "/promokit", json={"event": EVENT}, headers=AUTH
-        )
+    with _client(_UnreachableProvider()) as client, capture_logs() as entries:
+        response = client.post("/promokit", json={"event": EVENT}, headers=AUTH)
 
     assert response.status_code == 200
     assets = response.json()["assets"]
@@ -265,10 +271,8 @@ def test_every_generator_failing_still_returns_200_and_four_error_slots(
         {name: _FailingGenerator(name) for name in ASSET_NAMES},
     )
 
-    with capture_logs() as entries:
-        response = _client(_UnreachableProvider()).post(
-            "/promokit", json={"event": EVENT}, headers=AUTH
-        )
+    with _client(_UnreachableProvider()) as client, capture_logs() as entries:
+        response = client.post("/promokit", json={"event": EVENT}, headers=AUTH)
 
     assert response.status_code == 200, "architecture §11's 502 is not the contract; FR-9 is"
     assets = response.json()["assets"]
@@ -283,15 +287,20 @@ def test_every_generator_failing_still_returns_200_and_four_error_slots(
 def test_no_api_key_and_no_event_free_text_in_real_request_logs(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    configure_logging(
-        Settings(
-            api_key=SecretStr(TEST_API_KEY),
-            anthropic_api_key=SecretStr(PROVIDER_KEY),
-            log_json=True,
-            log_level="INFO",
+    with _client(_UsageProvider()) as client:
+        # Configured *inside* the entered client: the app's lifespan calls configure_logging with
+        # the process Settings, so reconfiguring afterwards is what makes the redactor be built
+        # from this test's known keys rather than the environment's.
+        configure_logging(
+            Settings(
+                api_key=SecretStr(TEST_API_KEY),
+                anthropic_api_key=SecretStr(PROVIDER_KEY),
+                log_json=True,
+                log_level="INFO",
+            )
         )
-    )
-    response = _client(_UsageProvider()).post("/promokit", json={"event": EVENT}, headers=AUTH)
+        capsys.readouterr()  # discard anything the lifespan already emitted
+        response = client.post("/promokit", json={"event": EVENT}, headers=AUTH)
     out = capsys.readouterr().out
 
     assert response.status_code == 200
