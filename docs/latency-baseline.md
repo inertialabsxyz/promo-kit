@@ -118,7 +118,8 @@ in the number of URLs a caller supplies.
 | `chromium.launch()` alone | 0.06 |
 | Warm render with one reused browser, median of 4 | 0.15 |
 
-**Launch overhead is ≈ 0.22s per render** (0.37 − 0.15) — about 60% of render time, but only a fifth
+**Per-render browser lifecycle overhead is ≈ 0.22s** (0.37 − 0.15) — `chromium.launch()` is only
+0.06s of that; the rest is context/page setup and teardown. About 60% of render time, but only a fifth
 of a second in absolute terms, and cold start is barely distinguishable from warm start because
 Playwright uses the Chromium headless shell. The checklist's estimate of "a full browser cold start
 (~1–2s) per poster" is **5–10× too pessimistic on this hardware**; expect it to be worse in a
@@ -193,8 +194,9 @@ scope" is *"measured p95 latency exceeds what the host's background job tolerate
 - Measured full-kit wall clock today: **16.73s** (pasted brand voice) / **23.49s** (URL brand voice).
   The orchestrator already `gather()`s the four generators, so kit latency ≈ the slowest asset,
   which is always social.
-- After Phase 2a: projected **≈12–18s** typical, **≈26s** worst observed, with a 45s ceiling before
-  the asset fails soft. A pathological brand-voice fetch adds up to 10s until blocker 4 lands.
+- After Phase 2a: projected **≈15–26s**, median **≈21s** (item 3's table), with a 45s ceiling
+  before the asset fails soft. A pathological brand-voice fetch adds up to 10s until blocker 4
+  lands.
 - The host calls `POST /promokit` off its own request path (D1, architecture §6), so a ~30s p95 is
   well inside what a background job tolerates.
 
