@@ -162,7 +162,7 @@ Provider, model, timeouts, platform list, and template paths are configuration, 
 | `PROMOKIT_PROVIDER` | `anthropic` | `anthropic` \| `cassette` (offline replay) \| `stub` |
 | `PROMOKIT_MODEL` | `claude-sonnet-4-6` | Pinned model — fixed for reproducible evals |
 | `PROMOKIT_TEMPERATURE` | `0.0` | Fixed low temperature, same reason |
-| `PROMOKIT_MAX_TOKENS` | `1024` | Per-completion cap |
+| `PROMOKIT_MAX_TOKENS` | `4096` | Per-completion cap — must hold three Instagram captions |
 | `PROMOKIT_ASSET_TIMEOUT_SECONDS` | `45.0` | Per-generator timeout backing fail-soft — sized from `docs/latency-baseline.md` |
 | `PROMOKIT_PROVIDER_MAX_RETRIES` | `1` | Provider-error retry budget (architecture §11) — **not read yet**, see below |
 | `PROMOKIT_PROVIDER_TIMEOUT_SECONDS` | `35.0` | Per-attempt provider request timeout — **not read yet**, see below |
