@@ -31,15 +31,38 @@ REFUSED_IMAGE_URLS = [
 ]
 
 
-class _StubRoute:
-    """Stands in for a Playwright ``Route``, recording what the guard did with it."""
+class _StubResponse:
+    """Stands in for a Playwright ``APIResponse``: a plain 200 carrying ``body``."""
 
-    def __init__(self, url: str) -> None:
+    def __init__(self, body: bytes) -> None:
+        self.status = 200
+        self.headers: dict[str, str] = {"content-type": "image/png"}
+        self._body = body
+
+    async def body(self) -> bytes:
+        return self._body
+
+
+class _StubRoute:
+    """Stands in for a Playwright ``Route``, recording what the guard did with it.
+
+    The guard fetches the body itself rather than calling ``continue_``: it walks redirect hops so
+    each is re-checked against the address policy, and it needs the bytes to apply
+    ``poster_image_max_bytes``. Nothing here touches the network — the fetch is this stub.
+    """
+
+    def __init__(self, url: str, body: bytes = b"png-bytes") -> None:
         self.request = _StubRequest(url)
         self.actions: list[str] = []
+        self.fetched: list[str] = []
+        self._body = body
 
-    async def continue_(self) -> None:
-        self.actions.append("continue")
+    async def fetch(self, url: str, max_redirects: int) -> _StubResponse:
+        self.fetched.append(url)
+        return _StubResponse(self._body)
+
+    async def fulfill(self, response: _StubResponse, body: bytes) -> None:
+        self.actions.append("fulfill")
 
     async def abort(self) -> None:
         self.actions.append("abort")
@@ -87,7 +110,8 @@ async def test_a_resolver_that_never_answers_does_not_stall_the_render(
 async def test_the_route_guard_lets_an_allowed_request_through() -> None:
     route: Any = _StubRoute(PUBLIC_IMAGE)
     await poster._request_guard(Settings())(route)
-    assert route.actions == ["continue"]
+    assert route.actions == ["fulfill"]
+    assert route.fetched == [PUBLIC_IMAGE]
 
 
 @pytest.mark.asyncio
@@ -96,4 +120,14 @@ async def test_the_route_guard_aborts_a_redirect_to_an_internal_address() -> Non
     # endpoint would otherwise be fetched and painted into a PNG returned to the caller.
     route: Any = _StubRoute("http://169.254.169.254/latest/meta-data/")
     await poster._request_guard(Settings())(route)
+    assert route.actions == ["abort"]
+    assert route.fetched == [], "an address the policy refuses must not be fetched at all"
+
+
+@pytest.mark.asyncio
+async def test_the_route_guard_aborts_a_body_over_the_size_cap() -> None:
+    # The size half of the untrusted-input rule: `event.imageUrl` is the one caller-supplied fetch
+    # that had no byte bound at all until `poster_image_max_bytes` (architecture §10).
+    route: Any = _StubRoute(PUBLIC_IMAGE, body=b"x" * 2_000)
+    await poster._request_guard(Settings(poster_image_max_bytes=1_000))(route)
     assert route.actions == ["abort"]

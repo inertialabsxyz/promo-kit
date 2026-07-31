@@ -84,6 +84,13 @@ class Settings(BaseSettings):
     # be able to reach cloud metadata or an internal address. Only relax this on a trusted network.
     brand_voice_allow_private_hosts: bool = False
 
+    # Poster hero image (FR-3, and the size half of architecture §10's untrusted-input rule).
+    # `event.imageUrl` shares brand-voice's scheme/address policy but not its byte cap: a
+    # brand-voice example is a post, so 1MB is generous, whereas a 1080x1350 photographic hero is
+    # routinely 1-3MB and would be rejected by it. 8MB clears a real hero several times over while
+    # still stopping a caller pointing the renderer at an arbitrarily large file.
+    poster_image_max_bytes: int = 8_000_000
+
     # Concurrency & memory — decided once here, per the production checklist's critical path.
     # Chromium is ~300MB resident per concurrent render (architecture §9), so this bound is what
     # keeps the container's peak memory a function of config rather than of caller behaviour.
