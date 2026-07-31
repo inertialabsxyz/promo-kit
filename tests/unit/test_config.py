@@ -71,6 +71,24 @@ def test_provider_retry_window_fits_inside_the_asset_budget() -> None:
     assert window <= settings.asset_timeout_seconds
 
 
+def test_private_hosts_are_blocked_by_default() -> None:
+    # Architecture §10 / checklist blocker 4: a caller-supplied brand-voice URL must not be able to
+    # reach cloud metadata or an internal address. The escape hatch exists for trusted networks,
+    # but the default has to be closed — this is the setting that decides whether it is.
+    assert Settings().brand_voice_allow_private_hosts is False
+
+
+def test_resource_bounds_are_set_rather_than_unlimited() -> None:
+    # The checklist's critical-path step 3 makes the concurrency & memory model one decision taken
+    # here, not three independent fixes later. A zero or negative value would satisfy "configured"
+    # while leaving the resource-exhaustion path open, so pin the floors.
+    settings = Settings()
+    assert settings.max_concurrent_renders >= 1
+    assert settings.rate_limit_per_minute >= 1
+    assert settings.brand_voice_max_bytes >= 1
+    assert 0 < settings.brand_voice_fetch_timeout_seconds < settings.asset_timeout_seconds
+
+
 def test_secret_values_are_masked_in_repr() -> None:
     settings = Settings(api_key="super-secret", anthropic_api_key="provider-secret")
     text = repr(settings)

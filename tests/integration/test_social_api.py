@@ -1,32 +1,31 @@
 """Integration tests for the social slot end-to-end (FR-2, FR-7).
 
-These exercise the live app against replayed social cassettes, so they need recorded content.
-Until the cassettes exist (recorded once with ``PROMOKIT_RECORD=1`` + a real key), the whole
-module skips cleanly so ``make check`` stays green offline. In record mode it runs to write them.
+These exercise the live app against replayed cassettes, so they need recorded content. Two of the
+three tests drive the full ``/promokit`` fan-out, so social cassettes alone are not enough — the
+guard is ``cassettes_recorded()``, which requires every LLM-backed asset. Until those exist
+(recorded once with ``PROMOKIT_RECORD=1`` + a real key), the whole module skips cleanly so
+``make check`` stays green offline. In record mode it runs to write them.
 """
 
 from __future__ import annotations
-
-from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from conftest import CASSETTE_ROOT, KitCassetteProvider, cassettes_recorded
 from promokit.app import create_app, get_provider
 from promokit.config import Settings, get_settings
-from promokit.providers import CassetteLLMProvider
 from promokit.providers.cassette import record_enabled
 from promokit.providers.llm import AnthropicProvider, LLMProvider
 
-SOCIAL_CASSETTE_DIR = Path(__file__).parents[1] / "eval" / "cassettes" / "social"
-_HAS_CASSETTES = any(SOCIAL_CASSETTE_DIR.glob("*.json"))
-
 pytestmark = pytest.mark.skipif(
-    not _HAS_CASSETTES and not record_enabled(),
+    not cassettes_recorded() and not record_enabled(),
     reason=(
-        "social cassettes not recorded yet — replay unavailable offline. "
-        "Record once with PROMOKIT_RECORD=1 and a real key (see tests/eval/test_ev2_social.py)."
+        "cassettes for every LLM-backed asset are not recorded yet — replay unavailable offline. "
+        "Two of these tests drive the whole /promokit fan-out, so social cassettes alone cannot "
+        "serve them. Record once with PROMOKIT_RECORD=1 and a real key "
+        "(see tests/eval/test_ev2_social.py)."
     ),
 )
 
@@ -43,14 +42,17 @@ GOLDEN_EVENT = {
 }
 
 
-def _social_cassette_provider() -> LLMProvider:
+def _kit_cassette_provider() -> LLMProvider:
+    # Two of these tests drive the whole fan-out, so the provider must span every asset subdir —
+    # and on a recording pass must write each generator's cassette into its own (issue #6).
     settings = Settings()
     real = AnthropicProvider(settings) if record_enabled() else None
-    return CassetteLLMProvider(
-        cassette_dir=SOCIAL_CASSETTE_DIR,
+    return KitCassetteProvider(
+        root=CASSETTE_ROOT,
         model=settings.model,
         temperature=settings.temperature,
         real_provider=real,
+        record_fallback_asset="social",
     )
 
 
@@ -58,7 +60,7 @@ def _social_cassette_provider() -> LLMProvider:
 def app() -> FastAPI:
     application = create_app()
     application.dependency_overrides[get_settings] = lambda: Settings(api_key=TEST_API_KEY)
-    application.dependency_overrides[get_provider] = _social_cassette_provider
+    application.dependency_overrides[get_provider] = _kit_cassette_provider
     return application
 
 

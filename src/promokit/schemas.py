@@ -4,11 +4,57 @@ These Pydantic v2 models are the request/response schema every phase compiles ag
 They are FROZEN after Phase 1 — later phases read them, none edit them. Field names mirror
 the camelCase JSON in architecture §5 so request parsing and response serialisation both use
 the documented wire shape without alias juggling.
+
+The one deliberate change since: the request models are now **length-bounded** and ``platforms``
+is an **allowlist**, satisfying architecture §10's "validated and length-bounded before prompting"
+(production checklist blocker 4). The numbers come from ``Settings``, read once at import — they
+are deployment configuration, not per-request state. A violation is caught by FastAPI's
+``RequestValidationError`` handler and returned as the structured ``400`` (EV-6, FR-10).
 """
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+
+from promokit.config import get_settings
+
+_LIMITS = get_settings()
+
+# --- Bounded field types --------------------------------------------------------------------
+# Every cap sits well above the golden set's maxima so no golden event is truncated and no
+# cassette key changes — asserted in tests/unit/test_schemas.py against the frozen set.
+
+Title = Annotated[str, Field(max_length=_LIMITS.max_title_chars)]
+Description = Annotated[str, Field(max_length=_LIMITS.max_description_chars)]
+ShortField = Annotated[str, Field(max_length=_LIMITS.max_short_field_chars)]
+Hint = Annotated[str, Field(max_length=_LIMITS.max_hint_chars)]
+
+# The supported platforms (FR-2). An allowlist, not a free-form list: `social.limit_for()` falls
+# back to a permissive limit for unknown names, so an arbitrary string was both an unbounded
+# caption and one more LLM call per entry. Adding a platform is a contract change here, made
+# alongside the generator that knows its limits — it is deliberately not configurable.
+SUPPORTED_PLATFORMS: tuple[str, ...] = ("instagram", "x")
+
+
+def _only_supported_platforms(platforms: list[str]) -> list[str]:
+    unsupported = [name for name in platforms if name not in SUPPORTED_PLATFORMS]
+    if unsupported:
+        raise ValueError(
+            f"unsupported platform(s) {', '.join(repr(name) for name in unsupported)}; "
+            f"supported: {', '.join(SUPPORTED_PLATFORMS)}"
+        )
+    return platforms
+
+
+Platforms = Annotated[
+    list[str],
+    Field(max_length=_LIMITS.max_platforms),
+    AfterValidator(_only_supported_platforms),
+]
+BrandVoiceExamples = Annotated[
+    list[Annotated[str, Field(max_length=_LIMITS.max_brand_voice_chars)]],
+    Field(max_length=_LIMITS.max_brand_voice_examples),
+]
 
 # --- Request models -------------------------------------------------------------------------
 
@@ -16,20 +62,20 @@ from pydantic import BaseModel, Field
 class EventIn(BaseModel):
     """Event details supplied by the host. Only title + description are required (FR-1, EV-6)."""
 
-    title: str
-    description: str
-    imageUrl: str | None = None
-    category: str | None = None
-    eventDate: str | None = None  # ISO 8601 string
-    venue: str | None = None
-    price: str | None = None
+    title: Title
+    description: Description
+    imageUrl: ShortField | None = None
+    category: ShortField | None = None
+    eventDate: ShortField | None = None  # ISO 8601 string
+    venue: ShortField | None = None
+    price: ShortField | None = None
 
 
 class Options(BaseModel):
     """Per-request generation options (NFR-3)."""
 
-    platforms: list[str] = Field(default_factory=lambda: ["instagram", "x"])
-    brandVoiceExamples: list[str] = Field(default_factory=list)
+    platforms: Platforms = Field(default_factory=lambda: list(SUPPORTED_PLATFORMS))
+    brandVoiceExamples: BrandVoiceExamples = Field(default_factory=list)
 
 
 class PromoKitRequest(BaseModel):
@@ -42,9 +88,9 @@ class PromoKitRequest(BaseModel):
 class RegenerateOptions(BaseModel):
     """Options for ``POST /promokit/regenerate`` — adds the steering ``tweakHint`` (FR-7)."""
 
-    tweakHint: str | None = None
-    platforms: list[str] = Field(default_factory=lambda: ["instagram", "x"])
-    brandVoiceExamples: list[str] = Field(default_factory=list)
+    tweakHint: Hint | None = None
+    platforms: Platforms = Field(default_factory=lambda: list(SUPPORTED_PLATFORMS))
+    brandVoiceExamples: BrandVoiceExamples = Field(default_factory=list)
 
 
 class RegenerateRequest(BaseModel):

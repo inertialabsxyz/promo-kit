@@ -105,7 +105,7 @@ class EmailGenerator:
         self, event: EventIn, options: Options, hint: str | None = None
     ) -> EmailAsset:
         provider = get_provider()
-        brand_voice = resolve_brand_voice(options.brandVoiceExamples)
+        brand_voice = await resolve_brand_voice(options.brandVoiceExamples)
         user = build_email_prompt(event, brand_voice, hint)
         completion = await provider.complete(_SYSTEM_PROMPT, user)
         subject, body = _parse_completion(completion.text)

@@ -23,30 +23,65 @@ from fastapi.testclient import TestClient
 from promokit.app import create_app, get_provider
 from promokit.config import Settings, get_settings
 from promokit.providers import CassetteLLMProvider, StubLLMProvider
-from promokit.providers.llm import Completion
+from promokit.providers.cassette import record_enabled
+from promokit.providers.llm import Completion, LLMProvider
 
 TEST_API_KEY = "test-key"
 GOLDEN_PATH = Path(__file__).parent / "eval" / "golden" / "events.json"
 CASSETTE_ROOT = Path(__file__).parent / "eval" / "cassettes"
 
+# Distinctive opening phrases of each generator's system prompt, used to route a *recording* into
+# the right asset subdir (issue #6). A whole-kit run drives several generators through one
+# provider, so the recorder cannot infer the asset from the fixture it was built for.
+_ASSET_PROMPT_MARKERS: tuple[tuple[str, str], ...] = (
+    ("announcement emails", "email"),
+    ("social media copywriter", "social"),
+)
+
+
+def asset_for_system_prompt(system: str) -> str | None:
+    """The asset a system prompt belongs to, or ``None`` when no marker matches."""
+    for marker, asset in _ASSET_PROMPT_MARKERS:
+        if marker in system:
+            return asset
+    return None
+
 
 class KitCassetteProvider:
-    """Replay provider for whole-kit runs: resolves a request against every per-asset subdir.
+    """Cassette provider for whole-kit runs: one provider spanning every per-asset subdir.
 
-    Replay only — it is never given a real provider, so it cannot reach the network. A request
-    with no cassette in any subdir raises ``FileNotFoundError``, the intended prompt-drift signal
-    (requirements §12); it is never a silent fallback.
+    On **replay** (the default, and the only mode ``make check``/``make test-eval`` use) it is
+    never given a real provider, so it cannot reach the network: it resolves a request against
+    every subdir in turn, and a request with no cassette anywhere raises ``FileNotFoundError`` —
+    the intended prompt-drift signal (requirements §12), never a silent fallback.
+
+    On **record** it routes each request to the subdir of the generator that issued it, resolved
+    from a marker in the system prompt, falling back to ``record_fallback_asset``. Without that,
+    a fan-out recording pass writes every generator's cassette into one directory (issue #6).
     """
 
-    def __init__(self, root: Path, model: str, temperature: float) -> None:
-        self._root = root
+    def __init__(
+        self,
+        root: Path,
+        model: str,
+        temperature: float,
+        real_provider: LLMProvider | None = None,
+        record_fallback_asset: str = "social",
+    ) -> None:
+        self._root = Path(root)
+        self._model = model
+        self._temperature = temperature
+        self._real = real_provider
+        self._record_fallback_asset = record_fallback_asset
         self._providers = [
             CassetteLLMProvider(cassette_dir=path, model=model, temperature=temperature)
-            for path in sorted(root.iterdir())
+            for path in sorted(self._root.iterdir())
             if path.is_dir()
         ]
 
     async def complete(self, system: str, user: str) -> Completion:
+        if record_enabled():
+            return await self._recorder_for(system).complete(system, user)
         for provider in self._providers:
             try:
                 return await provider.complete(system, user)
@@ -55,6 +90,15 @@ class KitCassetteProvider:
         raise FileNotFoundError(
             f"No cassette for this request under any asset subdir of {self._root}. "
             "The prompt likely changed — re-record with PROMOKIT_RECORD=1."
+        )
+
+    def _recorder_for(self, system: str) -> CassetteLLMProvider:
+        asset = asset_for_system_prompt(system) or self._record_fallback_asset
+        return CassetteLLMProvider(
+            cassette_dir=self._root / asset,
+            model=self._model,
+            temperature=self._temperature,
+            real_provider=self._real,
         )
 
 
