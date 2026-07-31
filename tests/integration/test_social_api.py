@@ -9,20 +9,15 @@ guard is ``cassettes_recorded()``, which requires every LLM-backed asset. Until 
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from conftest import cassettes_recorded
+from conftest import CASSETTE_ROOT, KitCassetteProvider, cassettes_recorded
 from promokit.app import create_app, get_provider
 from promokit.config import Settings, get_settings
-from promokit.providers import CassetteLLMProvider
 from promokit.providers.cassette import record_enabled
 from promokit.providers.llm import AnthropicProvider, LLMProvider
-
-SOCIAL_CASSETTE_DIR = Path(__file__).parents[1] / "eval" / "cassettes" / "social"
 
 pytestmark = pytest.mark.skipif(
     not cassettes_recorded() and not record_enabled(),
@@ -47,14 +42,17 @@ GOLDEN_EVENT = {
 }
 
 
-def _social_cassette_provider() -> LLMProvider:
+def _kit_cassette_provider() -> LLMProvider:
+    # Two of these tests drive the whole fan-out, so the provider must span every asset subdir —
+    # and on a recording pass must write each generator's cassette into its own (issue #6).
     settings = Settings()
     real = AnthropicProvider(settings) if record_enabled() else None
-    return CassetteLLMProvider(
-        cassette_dir=SOCIAL_CASSETTE_DIR,
+    return KitCassetteProvider(
+        root=CASSETTE_ROOT,
         model=settings.model,
         temperature=settings.temperature,
         real_provider=real,
+        record_fallback_asset="social",
     )
 
 
@@ -62,7 +60,7 @@ def _social_cassette_provider() -> LLMProvider:
 def app() -> FastAPI:
     application = create_app()
     application.dependency_overrides[get_settings] = lambda: Settings(api_key=TEST_API_KEY)
-    application.dependency_overrides[get_provider] = _social_cassette_provider
+    application.dependency_overrides[get_provider] = _kit_cassette_provider
     return application
 
 

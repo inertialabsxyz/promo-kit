@@ -9,15 +9,21 @@ the pass the input caps in this phase could have forced.
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 from types import ModuleType
 
 import pytest
 
 import conftest
-from conftest import cassettes_recorded
+from conftest import CASSETTE_ROOT, KitCassetteProvider, cassettes_recorded
+from promokit.providers.cassette import RECORD_ENV
+from promokit.providers.llm import Completion
 
 SOCIAL_API_TEST = Path(conftest.__file__).parent / "integration" / "test_social_api.py"
+
+SOCIAL_SYSTEM = "You are an expert social media copywriter creating promotional posts."
+EMAIL_SYSTEM = "You write announcement emails for a small culture centre."
 
 
 def _write_cassette(root: Path, asset: str) -> None:
@@ -56,3 +62,66 @@ def test_social_api_skip_guard_is_the_shared_predicate() -> None:
     module = _load_social_api_module()
     assert module.cassettes_recorded is cassettes_recorded
     assert not hasattr(module, "_HAS_CASSETTES")
+
+
+class _ScriptedProvider:
+    """Stands in for the real provider on a recording pass — returns text, never a network call."""
+
+    async def complete(self, system: str, user: str) -> Completion:
+        return Completion(text="recorded", input_tokens=1, output_tokens=1)
+
+
+@pytest.mark.asyncio
+async def test_recording_routes_each_generator_to_its_own_subdir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Issue #6: a whole-kit recording pass drives several generators through one provider, so
+    # without routing every cassette lands in whichever directory the fixture happened to name —
+    # which is how an email payload ended up under cassettes/social/ on main.
+    monkeypatch.setenv(RECORD_ENV, "1")
+    provider = KitCassetteProvider(
+        root=tmp_path,
+        model="test-model",
+        temperature=0.0,
+        real_provider=_ScriptedProvider(),
+        record_fallback_asset="social",
+    )
+
+    await provider.complete(SOCIAL_SYSTEM, "social user prompt")
+    await provider.complete(EMAIL_SYSTEM, "email user prompt")
+
+    social = list((tmp_path / "social").glob("*.json"))
+    email = list((tmp_path / "email").glob("*.json"))
+    assert len(social) == 1
+    assert len(email) == 1
+    assert json.loads(social[0].read_text(encoding="utf-8"))["system"] == SOCIAL_SYSTEM
+    assert json.loads(email[0].read_text(encoding="utf-8"))["system"] == EMAIL_SYSTEM
+
+
+@pytest.mark.asyncio
+async def test_unrecognised_prompt_records_under_the_fallback_asset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(RECORD_ENV, "1")
+    provider = KitCassetteProvider(
+        root=tmp_path,
+        model="test-model",
+        temperature=0.0,
+        real_provider=_ScriptedProvider(),
+        record_fallback_asset="social",
+    )
+
+    await provider.complete("A prompt with no asset marker at all.", "user")
+
+    assert len(list((tmp_path / "social").glob("*.json"))) == 1
+
+
+def test_no_email_cassettes_are_misfiled_under_social() -> None:
+    # Repo-state guard for issue #6: the misfiled payload is identified by its system prompt, not
+    # its filename — cassette filenames are content hashes and carry no asset information.
+    misfiled = [
+        path.name
+        for path in (CASSETTE_ROOT / "social").glob("*.json")
+        if "announcement emails" in json.loads(path.read_text(encoding="utf-8"))["system"]
+    ]
+    assert misfiled == []
