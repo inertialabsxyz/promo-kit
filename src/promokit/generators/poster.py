@@ -11,7 +11,9 @@ The rendered PNG is returned inline as a ``data:`` URL (architecture §9: with n
 service returns base64/data and lets the host store it), so promo-kit stays stateless.
 
 Rendering runs on the process-wide browser in `promokit.browser` — a render costs a page, not a
-Chromium cold start, and `render_slot` caps how many run at once (checklist blocker 3).
+Chromium cold start, and `render_slot` caps how many run at once (checklist blocker 3). The
+render waits for the host's ``imageUrl`` under a bounded timeout, so the screenshot is never taken
+before the image paints.
 """
 
 from __future__ import annotations
@@ -24,9 +26,10 @@ from pathlib import Path
 from typing import Any
 
 from playwright.async_api import Page
+from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from promokit import browser
-from promokit.config import get_settings
+from promokit.config import Settings, get_settings
 from promokit.schemas import EventIn, Options, PosterAsset
 
 # Declared v0 poster dimensions (FR-3): 1080 x 1350 px, 4:5 portrait.
@@ -150,9 +153,46 @@ _MEASURE_JS = """
 """
 
 
-async def _render_page(page: Page, html_doc: str) -> tuple[dict[str, Any], bytes]:
+# True once the hero image has settled — loaded, failed, or absent. `set_content` with
+# `wait_until="domcontentloaded"` returns as soon as the markup parses, which is before any image
+# has been fetched, so without this wait the screenshot can catch a still-blank hero (blocker 3).
+_IMAGE_SETTLED_JS = """
+() => {
+  const img = document.querySelector('.poster__img');
+  return !img || img.complete;
+}
+"""
+
+_DROP_IMAGE_JS = """
+() => {
+  const img = document.querySelector('.poster__img');
+  if (img) { img.remove(); }
+}
+"""
+
+
+async def _settle_image(page: Page, settings: Settings) -> None:
+    """Wait for the hero image, bounded, then give up on it rather than on the poster.
+
+    An image that is slow or unreachable is dropped from the page so the render falls back to the
+    template's own gradient hero — a poster without the host's image, never a failed asset (FR-9)
+    and never a half-painted one.
+    """
+    try:
+        await page.wait_for_function(
+            _IMAGE_SETTLED_JS, timeout=settings.brand_voice_fetch_timeout_seconds * 1000
+        )
+    except PlaywrightTimeoutError:
+        await page.evaluate(_DROP_IMAGE_JS)
+
+
+async def _render_page(
+    page: Page, html_doc: str, image_url: str | None, settings: Settings
+) -> tuple[dict[str, Any], bytes]:
     """Fill one page with the poster document and capture its metrics and PNG."""
     await page.set_content(html_doc, wait_until="domcontentloaded")
+    if image_url is not None:
+        await _settle_image(page, settings)
     metrics: dict[str, Any] = await page.evaluate(_MEASURE_JS, _TITLE_MIN_FONT)
     png = await page.screenshot(
         clip={"x": 0, "y": 0, "width": POSTER_WIDTH, "height": POSTER_HEIGHT}
@@ -160,7 +200,9 @@ async def _render_page(page: Page, html_doc: str) -> tuple[dict[str, Any], bytes
     return metrics, png
 
 
-async def _render_html(html_doc: str, template_id: str) -> RenderResult:
+async def _render_html(
+    html_doc: str, template_id: str, image_url: str | None, settings: Settings
+) -> RenderResult:
     """Rasterise a filled poster document to a 1080x1350 PNG and capture layout metrics.
 
     The browser is the process-wide one, so this costs a page rather than a Chromium cold start,
@@ -175,7 +217,7 @@ async def _render_html(html_doc: str, template_id: str) -> RenderResult:
             device_scale_factor=1,
         )
         try:
-            metrics, png = await _render_page(page, html_doc)
+            metrics, png = await _render_page(page, html_doc, image_url, settings)
         finally:
             await page.close()
 
@@ -196,7 +238,7 @@ async def render_poster(
     """Select a template, fill it, and render it to a PNG (+ layout metrics)."""
     resolved = _resolve_template_id(template_id, hint)
     document = build_poster_html(event, resolved)
-    return await _render_html(document, resolved)
+    return await _render_html(document, resolved, event.imageUrl, get_settings())
 
 
 def _data_url(png: bytes) -> str:

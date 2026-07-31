@@ -10,6 +10,12 @@ from __future__ import annotations
 import asyncio
 import base64
 import struct
+import threading
+import time
+import zlib
+from collections.abc import Iterator
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 import pytest
@@ -149,6 +155,93 @@ async def test_concurrent_renders_never_exceed_max_concurrent_renders(
     await asyncio.gather(*(render_poster(PLAIN_EVENT) for _ in range(limit * 3)))
 
     assert peak == limit
+
+
+def _solid_png(rgb: tuple[int, int, int]) -> bytes:
+    """A 1x1 PNG of one colour. `object-fit: cover` stretches it over the whole hero, so a poster
+    that painted it cannot resemble one that did not."""
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)  # 1x1, 8-bit truecolour
+    pixels = zlib.compress(b"\x00" + bytes(rgb))
+    return (
+        b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", pixels) + chunk(b"IEND", b"")
+    )
+
+
+@contextmanager
+def _image_server(delay_seconds: float) -> Iterator[str]:
+    """Serve one deliberately slow image from loopback — reachable, but not instantly.
+
+    Local, so the suite stays offline: the point is a real image the browser must actually wait
+    for, which `example.org` placeholders can never be.
+    """
+    body = _solid_png((255, 0, 255))
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            time.sleep(delay_seconds)
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass  # keep the test output clean
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}/hero.png"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _local_image_settings(timeout_seconds: float) -> Settings:
+    """Settings that admit the loopback image server, with the image wait bounded for the test."""
+    return Settings(
+        brand_voice_allow_private_hosts=True, brand_voice_fetch_timeout_seconds=timeout_seconds
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_slow_remote_image_is_waited_for_and_painted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: the screenshot used to be taken before the event image loaded.
+
+    `set_content(..., wait_until="domcontentloaded")` does not wait for an image, so the poster
+    came back silently image-less. A test that only asserted "renders without crashing" passed
+    throughout; comparing the pixels against the same poster with no image is what catches it.
+    """
+    monkeypatch.setattr(poster, "get_settings", lambda: _local_image_settings(5.0))
+
+    with _image_server(delay_seconds=0.5) as image_url:
+        with_image = await render_poster(PLAIN_EVENT.model_copy(update={"imageUrl": image_url}))
+    without_image = await render_poster(PLAIN_EVENT)
+
+    assert with_image.png != without_image.png, "the event image never made it into the poster"
+    assert (with_image.width, with_image.height) == (POSTER_WIDTH, POSTER_HEIGHT)
+
+
+@pytest.mark.asyncio
+async def test_an_image_that_never_arrives_leaves_a_poster_without_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The wait is bounded: a slow or unreachable image costs the poster its hero, never the asset
+    # (FR-9), and never leaves a half-painted image in the PNG.
+    monkeypatch.setattr(poster, "get_settings", lambda: _local_image_settings(0.3))
+
+    with _image_server(delay_seconds=30.0) as image_url:
+        result = await render_poster(PLAIN_EVENT.model_copy(update={"imageUrl": image_url}))
+    without_image = await render_poster(PLAIN_EVENT)
+
+    assert result.png == without_image.png
+    assert not result.title_clipped
 
 
 @pytest.mark.asyncio
