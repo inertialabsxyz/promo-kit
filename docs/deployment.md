@@ -55,8 +55,9 @@ export PROMOKIT_ANTHROPIC_API_KEY=... # the provider key, server-side only
 make docker-run              # detached, published on :8000, memory-capped
 ```
 
-Both targets take overrides: `IMAGE`, `CONTAINER`, `PORT`, `MEMORY`. `docker-run` passes the two
-keys through from the caller's environment — it never mounts a file and never bakes a value into
+Both targets take overrides: `IMAGE`, `CONTAINER`, `PORT`, `MEMORY`. `docker-run` also sets
+`--ipc=host`, which Chromium requires — see [Shared memory](#shared-memory----ipchost). It passes
+the two keys through from the caller's environment — it never mounts a file and never bakes a value into
 the image. Follow with `docker logs promo-kit` and stop with `docker stop promo-kit`.
 
 ### Verifying a build
@@ -278,6 +279,20 @@ render just waits.
 
 CPU: poster rendering is the only CPU-heavy step and is bursty. One vCPU is enough for the
 centre's event volume; the workload is dominated by waiting on the provider, not by local compute.
+
+### Shared memory — `--ipc=host`
+
+`make docker-run` passes **`--ipc=host`**, and any other way you start the container must do the
+equivalent. Docker's default IPC namespace gives a container a 64MB `/dev/shm`, which is below what
+Chromium needs for a 1080×1350 render; it is Playwright's documented requirement for running
+Chromium in a container. The failure mode is a *crash*, not slow rendering, so the poster slot fails
+soft to `status:"error"` (FR-9) for a reason that is purely container configuration and invisible in
+the application logs.
+
+`--shm-size=1g` is the alternative if sharing the host's IPC namespace is unacceptable — it keeps
+the namespace isolated and enlarges `/dev/shm` instead. On a platform that exposes neither (some
+managed container runtimes), confirm the effective `/dev/shm` size before trusting poster output:
+`docker exec promo-kit df -h /dev/shm`.
 
 ---
 

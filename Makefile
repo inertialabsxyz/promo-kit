@@ -49,8 +49,12 @@ docker-build:
 # Detached so the image can be exercised (health, /promokit) the same way by a human and by CI.
 # Secrets are passed through from the caller's environment, never baked in and never a mounted
 # .env; `docker logs $(CONTAINER)` and `docker stop $(CONTAINER)` drive it from there.
+# `--ipc=host` is Playwright's documented requirement for Chromium: the default IPC namespace caps
+# /dev/shm at 64MB, well under what a 1080x1350 render needs, and Chromium crashes rather than
+# degrading — a poster that fails soft for a reason that is pure container configuration.
 docker-run:
 	docker run --rm --detach --name $(CONTAINER) \
+		--ipc=host \
 		--memory=$(MEMORY) \
 		--publish $(PORT):8000 \
 		--env PROMOKIT_API_KEY \
