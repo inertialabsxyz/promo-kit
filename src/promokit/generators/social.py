@@ -13,6 +13,7 @@ only fields that are present are put in the prompt, and the system prompt forbid
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from typing import Literal
 
 from promokit.brandvoice import resolve_brand_voice
 from promokit.providers.context import get_provider
+from promokit.providers.llm import LLMProvider
 from promokit.schemas import EventIn, Options, SocialAsset, SocialVariant
 
 CadenceName = Literal["announce", "mid", "lastcall"]
@@ -173,6 +175,29 @@ def parse_variants(text: str) -> dict[CadenceName, str]:
 class SocialGenerator:
     asset = "social"
 
+    async def _generate_for_platform(
+        self,
+        provider: LLMProvider,
+        event: EventIn,
+        platform: str,
+        system: str,
+        hint: str | None,
+    ) -> list[SocialVariant]:
+        """One platform's round trip: prompt → completion → parse → EV-2 enforcement.
+
+        Exceptions propagate untouched so the orchestrator can fail the whole asset soft (FR-9).
+        """
+        completion = await provider.complete(system, build_user_prompt(event, platform, hint))
+        parsed = parse_variants(completion.text)
+        return [
+            SocialVariant(
+                variant=cadence,
+                platform=platform,
+                text=enforce_limits(parsed[cadence], platform),
+            )
+            for cadence in CADENCES
+        ]
+
     async def generate(
         self, event: EventIn, options: Options, hint: str | None = None
     ) -> SocialAsset:
@@ -180,11 +205,14 @@ class SocialGenerator:
         system = build_system_prompt(await resolve_brand_voice(options.brandVoiceExamples))
         platforms = options.platforms or list(DEFAULT_PLATFORMS)
 
-        variants: list[SocialVariant] = []
-        for platform in platforms:
-            completion = await provider.complete(system, build_user_prompt(event, platform, hint))
-            parsed = parse_variants(completion.text)
-            for cadence in CADENCES:
-                text = enforce_limits(parsed[cadence], platform)
-                variants.append(SocialVariant(variant=cadence, platform=platform, text=text))
+        # Fan the platform calls out concurrently: wall clock is the slowest single platform, not
+        # the sum of the round trips. `gather` yields results in argument order, so flattening it
+        # keeps variant ordering identical to the sequential version.
+        per_platform = await asyncio.gather(
+            *(
+                self._generate_for_platform(provider, event, platform, system, hint)
+                for platform in platforms
+            )
+        )
+        variants = [variant for platform_variants in per_platform for variant in platform_variants]
         return SocialAsset(status="ok", variants=variants)
