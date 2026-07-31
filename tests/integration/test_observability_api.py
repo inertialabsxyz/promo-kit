@@ -170,6 +170,28 @@ def test_one_request_event_and_one_event_per_asset_share_a_correlation_id() -> N
     assert correlation_ids != {""}
 
 
+def test_inbound_request_id_header_is_not_wired_through_yet() -> None:
+    """Documents a known gap, so closing it is a deliberate act rather than a surprise.
+
+    ``observability.new_correlation_id`` accepts and honours an inbound ``X-Request-ID`` (proved in
+    ``tests/unit/test_observability.py``), but ``app.py`` is frozen after Phase 1 and its
+    middleware calls it with no arguments, so the header cannot reach it. Wiring it is a one-line
+    change in that middleware:
+
+        observability.new_correlation_id(request.headers.get(observability.REQUEST_ID_HEADER))
+
+    When that lands, this test flips to asserting the header *is* adopted.
+    """
+    with capture_logs() as entries:
+        _client(_UsageProvider()).post(
+            "/promokit",
+            json={"event": EVENT},
+            headers=AUTH | {"X-Request-ID": "host-trace-99"},
+        )
+
+    assert _events(entries, "request")[0]["correlation_id"] != "host-trace-99"
+
+
 def test_each_request_gets_its_own_correlation_id() -> None:
     client = _client(_UsageProvider())
     with capture_logs() as entries:
