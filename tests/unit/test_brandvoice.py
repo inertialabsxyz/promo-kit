@@ -172,6 +172,17 @@ async def test_redirect_to_a_non_http_scheme_is_refused(monkeypatch: pytest.Monk
 
 
 @pytest.mark.asyncio
+async def test_unparseable_caller_url_is_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Regression: `urlparse` accepts characters httpx refuses, so a caller-supplied example could
+    # raise `httpx.InvalidURL` — which is not an `httpx.HTTPError` — straight out of
+    # resolve_brand_voice, sinking the whole social/email asset instead of dropping the one link
+    # (FR-8: a rejected URL is skipped, not fatal).
+    _install_transport(monkeypatch, _html("<p>hi</p>"))
+    resolved = await brandvoice.resolve_brand_voice(["pasted post", "http://93.184.216.34/\x00x"])
+    assert resolved == ["pasted post"]
+
+
+@pytest.mark.asyncio
 async def test_redirect_loop_terminates(monkeypatch: pytest.MonkeyPatch) -> None:
     requested = _install_transport(
         monkeypatch, lambda request: httpx.Response(302, headers={"location": PUBLIC_URL})

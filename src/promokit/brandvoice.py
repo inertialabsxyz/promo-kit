@@ -98,7 +98,11 @@ async def _fetch_body(client: httpx.AsyncClient, url: str, settings: Settings) -
                     continue
                 response.raise_for_status()
                 return await _read_bounded(response, settings.brand_voice_max_bytes)
-        except httpx.HTTPError:
+        except (httpx.HTTPError, httpx.InvalidURL):
+            # `InvalidURL` is not an `HTTPError`, and it is reachable from the caller's own URL:
+            # `urlparse` accepts characters httpx refuses, so the scheme/host checks pass and the
+            # request constructor is what raises. It means the same thing as a connection failure
+            # — this link is not fetchable — so FR-8 skips it rather than sinking the asset.
             return None
     return None  # too many hops
 
