@@ -9,6 +9,8 @@ guard is ``cassettes_recorded()``, which requires every LLM-backed asset. Until 
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -65,8 +67,11 @@ def app() -> FastAPI:
 
 
 @pytest.fixture
-def client(app: FastAPI) -> TestClient:
-    return TestClient(app)
+def client(app: FastAPI) -> Iterator[TestClient]:
+    # Entered so the app's lifespan runs: it starts the shared render browser and, more to the
+    # point, stops it once when the client goes away.
+    with TestClient(app) as test_client:
+        yield test_client
 
 
 @pytest.fixture

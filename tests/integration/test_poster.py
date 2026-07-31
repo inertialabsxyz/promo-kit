@@ -1,4 +1,4 @@
-"""Integration tests for the poster generator (FR-3, EV-5).
+"""Integration tests for the poster generator (FR-3, EV-5) and its render lifecycle (blocker 3).
 
 These render real HTML/CSS to PNG via Playwright/Chromium, so they are integration-level. If
 Chromium is not installed the whole module is skipped with an actionable message rather than
@@ -7,11 +7,16 @@ failing — run ``make install`` (``uv run playwright install chromium``).
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import struct
+from typing import Any
 
 import pytest
 
+from promokit import browser as browser_pool
+from promokit.config import Settings
+from promokit.generators import poster
 from promokit.generators.poster import (
     DEFAULT_TEMPLATE_ID,
     POSTER_HEIGHT,
@@ -49,6 +54,10 @@ JAZZ_EVENT = EventIn(
     price="£15",
 )
 
+# No image, so a render is pure local templating — the lifecycle tests below render several and
+# care about the browser, not the hero.
+PLAIN_EVENT = EventIn(title="Tea Tasting", description="Cake too.")
+
 
 def _png_size(data: bytes) -> tuple[int, int]:
     assert data[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG"
@@ -83,3 +92,74 @@ async def test_generate_no_longer_raises_not_implemented() -> None:
         EventIn(title="Tea", description="Cake too."), Options()
     )
     assert asset.status == "ok"
+
+
+# --- Render lifecycle (production checklist blocker 3) ----------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_two_sequential_renders_share_one_browser(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One Chromium for the process, not one per request.
+
+    Counting `async_playwright()` rather than comparing browser objects is what makes this a real
+    regression guard: a `poster` that goes back to launching its own browser per render never
+    reaches the pool at all, and the count is then 0 rather than 1.
+    """
+    await browser_pool.stop_browser()  # start cold, whatever ran before
+    launches = 0
+    real_async_playwright = browser_pool.async_playwright
+
+    def counting_async_playwright() -> Any:
+        nonlocal launches
+        launches += 1
+        return real_async_playwright()
+
+    monkeypatch.setattr(browser_pool, "async_playwright", counting_async_playwright)
+
+    await render_poster(PLAIN_EVENT)
+    await render_poster(PLAIN_EVENT)
+
+    assert launches == 1
+
+
+@pytest.mark.asyncio
+async def test_concurrent_renders_never_exceed_max_concurrent_renders(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Chromium is ~300MB resident per concurrent render (architecture §9), so this bound is what
+    # keeps peak memory a function of config rather than of how many callers arrive at once.
+    limit = Settings().max_concurrent_renders
+    await browser_pool.stop_browser()  # so the slot count is rebuilt from settings
+
+    in_flight = 0
+    peak = 0
+    real_render_page = poster._render_page
+
+    async def counting_render_page(*args: Any, **kwargs: Any) -> Any:
+        nonlocal in_flight, peak
+        in_flight += 1
+        peak = max(peak, in_flight)
+        try:
+            return await real_render_page(*args, **kwargs)
+        finally:
+            in_flight -= 1
+
+    monkeypatch.setattr(poster, "_render_page", counting_render_page)
+
+    await asyncio.gather(*(render_poster(PLAIN_EVENT) for _ in range(limit * 3)))
+
+    assert peak == limit
+
+
+@pytest.mark.asyncio
+async def test_a_dead_browser_is_replaced_rather_than_handed_out_again() -> None:
+    # Losing the browser (a crash, an OOM-killed child) must not fail every poster for the rest of
+    # the process's life.
+    first = await browser_pool.get_browser()
+    await first.close()
+    assert not first.is_connected()
+
+    result = await render_poster(PLAIN_EVENT)
+
+    assert (result.width, result.height) == (POSTER_WIDTH, POSTER_HEIGHT)
+    assert await browser_pool.get_browser() is not first

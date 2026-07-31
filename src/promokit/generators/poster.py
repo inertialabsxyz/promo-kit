@@ -9,6 +9,9 @@ supplied title, date, and image are placed into the template.
 
 The rendered PNG is returned inline as a ``data:`` URL (architecture §9: with no object store the
 service returns base64/data and lets the host store it), so promo-kit stays stateless.
+
+Rendering runs on the process-wide browser in `promokit.browser` — a render costs a page, not a
+Chromium cold start, and `render_slot` caps how many run at once (checklist blocker 3).
 """
 
 from __future__ import annotations
@@ -18,9 +21,11 @@ import html
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
-from playwright.async_api import async_playwright
+from playwright.async_api import Page
 
+from promokit import browser
 from promokit.config import get_settings
 from promokit.schemas import EventIn, Options, PosterAsset
 
@@ -145,22 +150,34 @@ _MEASURE_JS = """
 """
 
 
+async def _render_page(page: Page, html_doc: str) -> tuple[dict[str, Any], bytes]:
+    """Fill one page with the poster document and capture its metrics and PNG."""
+    await page.set_content(html_doc, wait_until="domcontentloaded")
+    metrics: dict[str, Any] = await page.evaluate(_MEASURE_JS, _TITLE_MIN_FONT)
+    png = await page.screenshot(
+        clip={"x": 0, "y": 0, "width": POSTER_WIDTH, "height": POSTER_HEIGHT}
+    )
+    return metrics, png
+
+
 async def _render_html(html_doc: str, template_id: str) -> RenderResult:
-    """Rasterise a filled poster document to a 1080x1350 PNG and capture layout metrics."""
-    async with async_playwright() as pw:
-        browser = await pw.chromium.launch()
+    """Rasterise a filled poster document to a 1080x1350 PNG and capture layout metrics.
+
+    The browser is the process-wide one, so this costs a page rather than a Chromium cold start,
+    and the slot bounds how many renders run at once (blocker 3). Each render gets its own page —
+    `new_page` puts it in its own context — so concurrent requests share no cookies, storage or
+    cache, and the page is closed whether the render succeeded or raised.
+    """
+    async with browser.render_slot():
+        instance = await browser.get_browser()
+        page = await instance.new_page(
+            viewport={"width": POSTER_WIDTH, "height": POSTER_HEIGHT},
+            device_scale_factor=1,
+        )
         try:
-            page = await browser.new_page(
-                viewport={"width": POSTER_WIDTH, "height": POSTER_HEIGHT},
-                device_scale_factor=1,
-            )
-            await page.set_content(html_doc, wait_until="domcontentloaded")
-            metrics = await page.evaluate(_MEASURE_JS, _TITLE_MIN_FONT)
-            png = await page.screenshot(
-                clip={"x": 0, "y": 0, "width": POSTER_WIDTH, "height": POSTER_HEIGHT}
-            )
+            metrics, png = await _render_page(page, html_doc)
         finally:
-            await browser.close()
+            await page.close()
 
     return RenderResult(
         png=png,
