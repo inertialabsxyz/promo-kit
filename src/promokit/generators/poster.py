@@ -12,23 +12,31 @@ service returns base64/data and lets the host store it), so promo-kit stays stat
 
 Rendering runs on the process-wide browser in `promokit.browser` — a render costs a page, not a
 Chromium cold start, and `render_slot` caps how many run at once (checklist blocker 3). The
-render waits for the host's ``imageUrl`` under a bounded timeout, so the screenshot is never taken
-before the image paints.
+host-supplied ``imageUrl`` is untrusted: it is checked against the same scheme/address policy
+`brandvoice` applies to brand-voice links before the page is allowed to fetch it, and the render
+waits for it under a bounded timeout, so the screenshot is never taken before the image paints.
 """
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import html
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from playwright.async_api import Page
+from playwright.async_api import Page, Route
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from promokit import browser
+
+# The image policy is `brandvoice`'s, not a second copy of it: one URL-fetch policy, one
+# implementation, so the two cannot drift. `brandvoice.py` is frozen after Phase 1, so its helper
+# cannot be promoted to a public name in this phase — it is imported under one here instead.
+from promokit.brandvoice import _is_fetchable as _passes_address_policy
 from promokit.config import Settings, get_settings
 from promokit.schemas import EventIn, Options, PosterAsset
 
@@ -171,6 +179,37 @@ _DROP_IMAGE_JS = """
 """
 
 
+async def _is_allowed_image_url(url: str, settings: Settings) -> bool:
+    """Whether the page may fetch ``url``: ``http(s)`` only, and never a private, loopback or
+    link-local address (architecture §10 — a caller-supplied URL must not reach an internal
+    service or the cloud metadata endpoint). Name resolution is bounded, because it runs inside
+    the render's own budget; a resolver that will not answer is not a reachable image."""
+    try:
+        return await asyncio.wait_for(
+            _passes_address_policy(url, settings),
+            timeout=settings.brand_voice_fetch_timeout_seconds,
+        )
+    except TimeoutError:
+        return False
+
+
+def _request_guard(settings: Settings) -> Callable[[Route], Awaitable[None]]:
+    """A route handler re-applying the address policy to every request the page makes.
+
+    The vetted ``imageUrl`` is the only request the poster document issues, but a vetted URL can
+    still redirect inward, and the browser would follow it. `brandvoice` re-checks every redirect
+    hop for exactly this reason; so does this.
+    """
+
+    async def guard(route: Route) -> None:
+        if await _is_allowed_image_url(route.request.url, settings):
+            await route.continue_()
+        else:
+            await route.abort()
+
+    return guard
+
+
 async def _settle_image(page: Page, settings: Settings) -> None:
     """Wait for the hero image, bounded, then give up on it rather than on the poster.
 
@@ -190,6 +229,8 @@ async def _render_page(
     page: Page, html_doc: str, image_url: str | None, settings: Settings
 ) -> tuple[dict[str, Any], bytes]:
     """Fill one page with the poster document and capture its metrics and PNG."""
+    if image_url is not None:
+        await page.route("**/*", _request_guard(settings))
     await page.set_content(html_doc, wait_until="domcontentloaded")
     if image_url is not None:
         await _settle_image(page, settings)
@@ -237,8 +278,19 @@ async def render_poster(
 ) -> RenderResult:
     """Select a template, fill it, and render it to a PNG (+ layout metrics)."""
     resolved = _resolve_template_id(template_id, hint)
+    settings = get_settings()
+
+    image_url = event.imageUrl
+    if image_url and not await _is_allowed_image_url(image_url, settings):
+        # Rejected by policy: the image is skipped, not fatal — the template renders cleanly with
+        # no image block, so the host still gets a poster (FR-8's rule for links, FR-9's for
+        # assets). Only the render is affected; `build_poster_html` still carries the host's own
+        # URL verbatim for any caller that asks for the markup (EV-8).
+        event = event.model_copy(update={"imageUrl": None})
+        image_url = None
+
     document = build_poster_html(event, resolved)
-    return await _render_html(document, resolved, event.imageUrl, get_settings())
+    return await _render_html(document, resolved, image_url, settings)
 
 
 def _data_url(png: bytes) -> str:

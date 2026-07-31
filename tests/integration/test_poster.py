@@ -245,6 +245,24 @@ async def test_an_image_that_never_arrives_leaves_a_poster_without_it(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "image_url",
+    ["http://169.254.169.254/hero.png", "http://127.0.0.1/hero.png", "file:///etc/passwd"],
+)
+async def test_an_image_url_the_policy_refuses_is_skipped_not_fatal(image_url: str) -> None:
+    # A caller-supplied URL the render must not fetch costs the poster its hero, nothing more:
+    # the asset still comes back ok, and the PNG is the one the template renders with no image.
+    event = PLAIN_EVENT.model_copy(update={"imageUrl": image_url})
+
+    asset = await PosterGenerator().generate(event, Options())
+
+    assert asset.status == "ok"
+    assert asset.imageUrl is not None
+    png = base64.b64decode(asset.imageUrl.split(",", 1)[1])
+    assert png == (await render_poster(PLAIN_EVENT)).png
+
+
+@pytest.mark.asyncio
 async def test_a_dead_browser_is_replaced_rather_than_handed_out_again() -> None:
     # Losing the browser (a crash, an OOM-killed child) must not fail every poster for the rest of
     # the process's life.
