@@ -19,6 +19,7 @@ from __future__ import annotations
 import base64
 import json
 import struct
+from collections.abc import Iterator
 from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
@@ -78,12 +79,17 @@ def _png_size(data: bytes) -> tuple[int, int]:
 
 
 @pytest.fixture
-def kit_client(kit_cassette_provider: KitCassetteProvider) -> TestClient:
-    """The live app wired to whole-kit cassette replay — the real fan-out, no network."""
+def kit_client(kit_cassette_provider: KitCassetteProvider) -> Iterator[TestClient]:
+    """The live app wired to whole-kit cassette replay — the real fan-out, no network.
+
+    Entered rather than merely constructed, so the app's lifespan runs: the poster slot renders on
+    the shared browser the lifespan starts, and closes it again when the client goes away.
+    """
     app: FastAPI = create_app()
     app.dependency_overrides[get_settings] = lambda: Settings(api_key=TEST_API_KEY)
     app.dependency_overrides[get_provider] = lambda: kit_cassette_provider
-    return TestClient(app)
+    with TestClient(app) as client:
+        yield client
 
 
 def _assert_social_addressable(slot: dict[str, Any], where: str) -> None:

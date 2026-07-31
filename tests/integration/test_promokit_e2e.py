@@ -27,6 +27,7 @@ from __future__ import annotations
 import base64
 import json
 import struct
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -120,8 +121,11 @@ def scripted() -> _ScriptedProvider:
 
 
 @pytest.fixture
-def client(scripted: _ScriptedProvider) -> TestClient:
-    return _build_client(scripted)
+def client(scripted: _ScriptedProvider) -> Iterator[TestClient]:
+    # Entered so the app's lifespan runs: the poster slot renders on the shared browser, which the
+    # lifespan starts once per client and — the part the suite depends on — stops once.
+    with _build_client(scripted) as test_client:
+        yield test_client
 
 
 def _png_size(data: bytes) -> tuple[int, int]:
@@ -260,8 +264,8 @@ def test_promokit_over_replayed_cassettes_returns_a_full_kit(
     kit_cassette_provider: KitCassetteProvider,
 ) -> None:
     """The same end-to-end path driven by real recorded model output rather than the double."""
-    replay_client = _build_client(kit_cassette_provider)
-    response = replay_client.post("/promokit", json={"event": EVENT}, headers=AUTH)
+    with _build_client(kit_cassette_provider) as replay_client:
+        response = replay_client.post("/promokit", json={"event": EVENT}, headers=AUTH)
 
     assert response.status_code == 200
     assets = response.json()["assets"]

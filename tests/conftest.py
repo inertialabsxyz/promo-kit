@@ -13,13 +13,16 @@ request, so searching every subdir is unambiguous.
 from __future__ import annotations
 
 import json
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
+import pytest_asyncio
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from promokit import browser
 from promokit.app import create_app, get_provider
 from promokit.config import Settings, get_settings
 from promokit.providers import CassetteLLMProvider, StubLLMProvider
@@ -129,9 +132,25 @@ def app(settings: Settings) -> FastAPI:
     return application
 
 
+@pytest_asyncio.fixture(autouse=True)
+async def close_shared_browser() -> AsyncIterator[None]:
+    """Close the process-wide render browser after every async test.
+
+    `render_poster` starts one lazily when no lifespan has run (a direct call, the EV-5 eval), and
+    a browser is tied to the loop that launched it — so without this each test would leave a
+    Chromium behind and the suite would end up running dozens at once. Tests driving the app
+    through `TestClient` are covered instead by entering the client, which runs the lifespan.
+    """
+    yield
+    await browser.stop_browser()
+
+
 @pytest.fixture
-def client(app: FastAPI) -> TestClient:
-    return TestClient(app)
+def client(app: FastAPI) -> Iterator[TestClient]:
+    # Entered, not just constructed: that runs the app's lifespan, so the shared browser is
+    # started and — the part that matters for the suite — stopped exactly once per client.
+    with TestClient(app) as test_client:
+        yield test_client
 
 
 @pytest.fixture

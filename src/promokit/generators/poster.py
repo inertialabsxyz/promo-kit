@@ -9,19 +9,35 @@ supplied title, date, and image are placed into the template.
 
 The rendered PNG is returned inline as a ``data:`` URL (architecture §9: with no object store the
 service returns base64/data and lets the host store it), so promo-kit stays stateless.
+
+Rendering runs on the process-wide browser in `promokit.browser` — a render costs a page, not a
+Chromium cold start, and `render_slot` caps how many run at once (checklist blocker 3). The
+host-supplied ``imageUrl`` is untrusted: it is checked against the same scheme/address policy
+`brandvoice` applies to brand-voice links before the page is allowed to fetch it, and the render
+waits for it under a bounded timeout, so the screenshot is never taken before the image paints.
 """
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import html
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
-from playwright.async_api import async_playwright
+from playwright.async_api import Page, Route
+from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
-from promokit.config import get_settings
+from promokit import browser
+
+# The image policy is `brandvoice`'s, not a second copy of it: one URL-fetch policy, one
+# implementation, so the two cannot drift. `brandvoice.py` is frozen after Phase 1, so its helper
+# cannot be promoted to a public name in this phase — it is imported under one here instead.
+from promokit.brandvoice import _is_fetchable as _passes_address_policy
+from promokit.config import Settings, get_settings
 from promokit.schemas import EventIn, Options, PosterAsset
 
 # Declared v0 poster dimensions (FR-3): 1080 x 1350 px, 4:5 portrait.
@@ -145,22 +161,106 @@ _MEASURE_JS = """
 """
 
 
-async def _render_html(html_doc: str, template_id: str) -> RenderResult:
-    """Rasterise a filled poster document to a 1080x1350 PNG and capture layout metrics."""
-    async with async_playwright() as pw:
-        browser = await pw.chromium.launch()
+# True once the hero image has settled — loaded, failed, or absent. `set_content` with
+# `wait_until="domcontentloaded"` returns as soon as the markup parses, which is before any image
+# has been fetched, so without this wait the screenshot can catch a still-blank hero (blocker 3).
+_IMAGE_SETTLED_JS = """
+() => {
+  const img = document.querySelector('.poster__img');
+  return !img || img.complete;
+}
+"""
+
+_DROP_IMAGE_JS = """
+() => {
+  const img = document.querySelector('.poster__img');
+  if (img) { img.remove(); }
+}
+"""
+
+
+async def _is_allowed_image_url(url: str, settings: Settings) -> bool:
+    """Whether the page may fetch ``url``: ``http(s)`` only, and never a private, loopback or
+    link-local address (architecture §10 — a caller-supplied URL must not reach an internal
+    service or the cloud metadata endpoint). Name resolution is bounded, because it runs inside
+    the render's own budget; a resolver that will not answer is not a reachable image."""
+    try:
+        return await asyncio.wait_for(
+            _passes_address_policy(url, settings),
+            timeout=settings.brand_voice_fetch_timeout_seconds,
+        )
+    except TimeoutError:
+        return False
+
+
+def _request_guard(settings: Settings) -> Callable[[Route], Awaitable[None]]:
+    """A route handler re-applying the address policy to every request the page makes.
+
+    The vetted ``imageUrl`` is the only request the poster document issues, but a vetted URL can
+    still redirect inward, and the browser would follow it. `brandvoice` re-checks every redirect
+    hop for exactly this reason; so does this.
+    """
+
+    async def guard(route: Route) -> None:
+        if await _is_allowed_image_url(route.request.url, settings):
+            await route.continue_()
+        else:
+            await route.abort()
+
+    return guard
+
+
+async def _settle_image(page: Page, settings: Settings) -> None:
+    """Wait for the hero image, bounded, then give up on it rather than on the poster.
+
+    An image that is slow or unreachable is dropped from the page so the render falls back to the
+    template's own gradient hero — a poster without the host's image, never a failed asset (FR-9)
+    and never a half-painted one.
+    """
+    try:
+        await page.wait_for_function(
+            _IMAGE_SETTLED_JS, timeout=settings.brand_voice_fetch_timeout_seconds * 1000
+        )
+    except PlaywrightTimeoutError:
+        await page.evaluate(_DROP_IMAGE_JS)
+
+
+async def _render_page(
+    page: Page, html_doc: str, image_url: str | None, settings: Settings
+) -> tuple[dict[str, Any], bytes]:
+    """Fill one page with the poster document and capture its metrics and PNG."""
+    if image_url is not None:
+        await page.route("**/*", _request_guard(settings))
+    await page.set_content(html_doc, wait_until="domcontentloaded")
+    if image_url is not None:
+        await _settle_image(page, settings)
+    metrics: dict[str, Any] = await page.evaluate(_MEASURE_JS, _TITLE_MIN_FONT)
+    png = await page.screenshot(
+        clip={"x": 0, "y": 0, "width": POSTER_WIDTH, "height": POSTER_HEIGHT}
+    )
+    return metrics, png
+
+
+async def _render_html(
+    html_doc: str, template_id: str, image_url: str | None, settings: Settings
+) -> RenderResult:
+    """Rasterise a filled poster document to a 1080x1350 PNG and capture layout metrics.
+
+    The browser is the process-wide one, so this costs a page rather than a Chromium cold start,
+    and the slot bounds how many renders run at once (blocker 3). Each render gets its own page —
+    `new_page` puts it in its own context — so concurrent requests share no cookies, storage or
+    cache, and the page is closed whether the render succeeded or raised.
+    """
+    async with browser.render_slot():
+        instance = await browser.get_browser()
+        page = await instance.new_page(
+            viewport={"width": POSTER_WIDTH, "height": POSTER_HEIGHT},
+            device_scale_factor=1,
+        )
         try:
-            page = await browser.new_page(
-                viewport={"width": POSTER_WIDTH, "height": POSTER_HEIGHT},
-                device_scale_factor=1,
-            )
-            await page.set_content(html_doc, wait_until="domcontentloaded")
-            metrics = await page.evaluate(_MEASURE_JS, _TITLE_MIN_FONT)
-            png = await page.screenshot(
-                clip={"x": 0, "y": 0, "width": POSTER_WIDTH, "height": POSTER_HEIGHT}
-            )
+            metrics, png = await _render_page(page, html_doc, image_url, settings)
         finally:
-            await browser.close()
+            await page.close()
 
     return RenderResult(
         png=png,
@@ -178,8 +278,19 @@ async def render_poster(
 ) -> RenderResult:
     """Select a template, fill it, and render it to a PNG (+ layout metrics)."""
     resolved = _resolve_template_id(template_id, hint)
+    settings = get_settings()
+
+    image_url = event.imageUrl
+    if image_url and not await _is_allowed_image_url(image_url, settings):
+        # Rejected by policy: the image is skipped, not fatal — the template renders cleanly with
+        # no image block, so the host still gets a poster (FR-8's rule for links, FR-9's for
+        # assets). Only the render is affected; `build_poster_html` still carries the host's own
+        # URL verbatim for any caller that asks for the markup (EV-8).
+        event = event.model_copy(update={"imageUrl": None})
+        image_url = None
+
     document = build_poster_html(event, resolved)
-    return await _render_html(document, resolved)
+    return await _render_html(document, resolved, image_url, settings)
 
 
 def _data_url(png: bytes) -> str:
