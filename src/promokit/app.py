@@ -4,22 +4,33 @@
 ``POST /promokit/regenerate`` returns the single regenerated asset. Validation errors become a
 structured ``400`` ``{error, details}`` — never a ``500`` (EV-6, FR-10); missing/invalid auth is
 ``401``. The provider is wired via dependency injection so tests can inject a ``StubLLMProvider``.
+
+**This module is frozen.** The browser lifecycle (Phase 2b), observability (Phase 2c) and rate
+limiting (Phase 2d) are already wired here against inert stubs — a lifespan calling the browser
+hooks, a middleware calling the observability hooks, and a rate-limit dependency on both POST
+routes. Each of those phases implements only its own module; none needs to edit this file, which
+is what lets them run in parallel.
 """
 
 from __future__ import annotations
 
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from promokit import browser, observability
 from promokit.auth import require_api_key
 from promokit.config import Settings, get_settings
 from promokit.orchestrator import build_promo_kit, regenerate
 from promokit.providers import get_llm_provider
 from promokit.providers.llm import LLMProvider
+from promokit.ratelimit import enforce_rate_limit
 from promokit.schemas import (
     AssetResult,
     ErrorResponse,
@@ -34,8 +45,51 @@ def get_provider(settings: Annotated[Settings, Depends(get_settings)]) -> LLMPro
     return get_llm_provider(settings)
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Process-lifetime setup: logging configuration and the shared browser (Phases 2b/2c)."""
+    settings = get_settings()
+    observability.configure_logging(settings)
+    await browser.start_browser(settings)
+    try:
+        yield
+    finally:
+        await browser.stop_browser()
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="promo-kit", version="0.1.0")
+    app = FastAPI(title="promo-kit", version="0.1.0", lifespan=lifespan)
+
+    @app.middleware("http")
+    async def _observability_middleware(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        # One correlation id per request, carried on request.state so downstream code can tie its
+        # own log lines to this request (NFR-4, architecture §11).
+        correlation_id = observability.new_correlation_id()
+        request.state.correlation_id = correlation_id
+        started = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception:
+            # An unhandled error is the one request that most needs a log line, so it is recorded
+            # before it propagates to the server error handler.
+            observability.log_request(
+                correlation_id=correlation_id,
+                method=request.method,
+                path=request.url.path,
+                status_code=500,
+                duration_seconds=time.perf_counter() - started,
+            )
+            raise
+        observability.log_request(
+            correlation_id=correlation_id,
+            method=request.method,
+            path=request.url.path,
+            status_code=response.status_code,
+            duration_seconds=time.perf_counter() - started,
+        )
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def _validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -51,7 +105,8 @@ def create_app() -> FastAPI:
     async def promokit(
         request: PromoKitRequest,
         provider: Annotated[LLMProvider, Depends(get_provider)],
-        _: Annotated[None, Depends(require_api_key)],
+        _auth: Annotated[None, Depends(require_api_key)],
+        _rate_limit: Annotated[None, Depends(enforce_rate_limit)],
     ) -> PromoKitResponse:
         return await build_promo_kit(request, provider)
 
@@ -59,7 +114,8 @@ def create_app() -> FastAPI:
     async def promokit_regenerate(
         request: RegenerateRequest,
         provider: Annotated[LLMProvider, Depends(get_provider)],
-        _: Annotated[None, Depends(require_api_key)],
+        _auth: Annotated[None, Depends(require_api_key)],
+        _rate_limit: Annotated[None, Depends(enforce_rate_limit)],
     ) -> AssetResult:
         return await regenerate(request, provider)
 
