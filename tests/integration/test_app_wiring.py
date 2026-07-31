@@ -132,7 +132,13 @@ def test_stubs_are_inert(client: TestClient, auth_headers: dict[str, str]) -> No
     # stays deployable and both gates stay green with none of Step 2 implemented.
     resp = client.post("/promokit", json={"event": VALID_EVENT}, headers=auth_headers)
     assert resp.status_code == 200
-    assert observability.new_correlation_id() == ""
+
+
+def test_correlation_id_is_real_now_that_observability_is_implemented() -> None:
+    # Supersedes this module's original assertion that `new_correlation_id()` returned "": Phase 2c
+    # implements the module, so the id must be a real, unique value the middleware can trace with.
+    first, second = observability.new_correlation_id(), observability.new_correlation_id()
+    assert first and second and first != second
 
 
 @pytest.mark.asyncio
