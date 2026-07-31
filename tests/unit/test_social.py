@@ -7,7 +7,9 @@ fact grounding in the prompt.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 
 import pytest
 
@@ -190,3 +192,76 @@ async def test_generate_enforces_limits_on_returned_text() -> None:
 
     for variant in asset.variants:
         assert len(variant.text) <= 280
+
+
+# --- Per-platform concurrency (blocker 2 / issue #4) ----------------------------------------
+#
+# No content-bearing test can catch a re-serialised loop: every one of them replays cassettes and
+# cassette reads are instant. Only a provider double that actually spends wall-clock time makes
+# the sum-of-round-trips shape visible.
+
+_CALL_DELAY = 0.2
+
+
+class _SlowRecordingProvider:
+    """Sleeps on every call and records when each one started, so overlap is measurable."""
+
+    def __init__(self, text: str, delay: float = _CALL_DELAY) -> None:
+        self._text = text
+        self._delay = delay
+        self.starts: list[float] = []
+
+    async def complete(self, system: str, user: str) -> Completion:
+        self.starts.append(time.perf_counter())
+        await asyncio.sleep(self._delay)
+        return Completion(text=self._text, input_tokens=0, output_tokens=0)
+
+
+@pytest.mark.asyncio
+async def test_generate_calls_platforms_concurrently() -> None:
+    from promokit.generators.social import SocialGenerator
+
+    provider = _SlowRecordingProvider(json.dumps({"announce": "a", "mid": "m", "lastcall": "l"}))
+    started = time.perf_counter()
+    with use_provider(provider):
+        asset = await SocialGenerator().generate(FULL_EVENT, Options(platforms=["instagram", "x"]))
+    elapsed = time.perf_counter() - started
+
+    assert len(provider.starts) == 2
+    # Sequential execution cannot start the second call until the first has slept `_CALL_DELAY`.
+    assert max(provider.starts) - min(provider.starts) < _CALL_DELAY / 2
+    # Wall clock is the slowest single platform, not the sum of both round trips.
+    assert elapsed < 2 * _CALL_DELAY
+    assert asset.status == "ok"
+
+
+@pytest.mark.asyncio
+async def test_concurrent_generate_keeps_platform_then_cadence_order() -> None:
+    from promokit.generators.social import SocialGenerator
+
+    provider = _SlowRecordingProvider(json.dumps({"announce": "a", "mid": "m", "lastcall": "l"}))
+    with use_provider(provider):
+        asset = await SocialGenerator().generate(FULL_EVENT, Options(platforms=["instagram", "x"]))
+
+    assert [(v.platform, v.variant) for v in asset.variants] == [
+        ("instagram", "announce"),
+        ("instagram", "mid"),
+        ("instagram", "lastcall"),
+        ("x", "announce"),
+        ("x", "mid"),
+        ("x", "lastcall"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_generate_propagates_platform_failure_for_failsoft() -> None:
+    """FR-9: a per-platform failure must escape `generate` so the orchestrator marks the asset."""
+    from promokit.generators.social import SocialGenerator
+
+    class _BadJsonProvider:
+        async def complete(self, system: str, user: str) -> Completion:
+            return Completion(text="not json at all", input_tokens=0, output_tokens=0)
+
+    with use_provider(_BadJsonProvider()):
+        with pytest.raises(ValueError):
+            await SocialGenerator().generate(FULL_EVENT, Options(platforms=["instagram", "x"]))
