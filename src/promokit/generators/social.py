@@ -177,7 +177,7 @@ class SocialGenerator:
         self, event: EventIn, options: Options, hint: str | None = None
     ) -> SocialAsset:
         provider = get_provider()
-        system = build_system_prompt(resolve_brand_voice(options.brandVoiceExamples))
+        system = build_system_prompt(await resolve_brand_voice(options.brandVoiceExamples))
         platforms = options.platforms or list(DEFAULT_PLATFORMS)
 
         variants: list[SocialVariant] = []
