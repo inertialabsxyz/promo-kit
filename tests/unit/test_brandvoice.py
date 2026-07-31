@@ -7,7 +7,9 @@ factory — nothing here opens a socket.
 
 from __future__ import annotations
 
+import asyncio
 import inspect
+import socket
 from collections.abc import Callable
 
 import httpx
@@ -130,7 +132,15 @@ async def test_private_hosts_can_be_allowed_on_a_trusted_network(
 
 @pytest.mark.asyncio
 async def test_unresolvable_host_is_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The DNS failure is simulated, not performed: no test may touch the network, and a resolver
+    # that wildcards NXDOMAIN would otherwise hand this host a real, routable address and make the
+    # assertion fail. Every other test here uses IP literals, which getaddrinfo answers offline.
     _install_transport(monkeypatch, _html("<p>hi</p>"))
+
+    async def unresolvable(*args: object, **kwargs: object) -> list[object]:
+        raise socket.gaierror("name or service not known")
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", unresolvable)
     assert await brandvoice.resolve_brand_voice(["http://no-such-host.invalid/post"]) == []
 
 
