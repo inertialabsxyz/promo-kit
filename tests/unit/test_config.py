@@ -57,6 +57,9 @@ def test_provider_retry_window_fits_inside_the_asset_budget() -> None:
     # within the asset's timeout". Bound both halves: one attempt may not outlive the per-asset
     # budget, and the worst realistic retry path must still fit inside it.
     settings = Settings()
+    # "Retried" is half the requirement: a budget of zero satisfies every bound below while
+    # disabling retries altogether, so pin the floor as well as the ceiling.
+    assert settings.provider_max_retries >= 1
     assert MEASURED_SLOWEST_COMPLETION_SECONDS < settings.provider_timeout_seconds
     assert settings.provider_timeout_seconds < settings.asset_timeout_seconds
 
