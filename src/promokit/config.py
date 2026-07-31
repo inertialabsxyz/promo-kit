@@ -32,7 +32,10 @@ class Settings(BaseSettings):
     # determinism approach (requirements §12); Sonnet 4.6 is Sonnet-tier and accepts it.
     model: str = "claude-sonnet-4-6"
     temperature: float = 0.0  # low/fixed for reproducible evals (requirements §12)
-    max_tokens: int = 1024
+    # Must hold the social generator's largest reply: three Instagram captions in one JSON object,
+    # each allowed up to 2,200 characters (FR-2/EV-2). At 1024 the model was cut off mid-caption
+    # and the reply failed to parse — a ceiling, not a target, so short replies cost no more.
+    max_tokens: int = 4096
 
     # Secrets — masked in logs/reprs (NFR-6).
     anthropic_api_key: SecretStr = SecretStr("")  # provider key, server-side only

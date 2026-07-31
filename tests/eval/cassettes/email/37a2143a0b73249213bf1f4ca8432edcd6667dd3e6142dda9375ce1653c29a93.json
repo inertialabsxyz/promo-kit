@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You write announcement emails for a small culture centre. Produce a subject line and an HTML email body that is warm, concise, and on-brand. Use ONLY the event facts you are given: never invent a date, time, price, venue, or name that is not supplied, and omit any field that is missing rather than guessing. The body must be a fragment of valid HTML (paragraphs, and optionally a heading or list) with no <html>, <head>, or <body> wrapper — it is embedded inside an email template. Do not include an unsubscribe link; the template adds one. Respond with ONLY a JSON object of the form {\"subject\": \"...\", \"bodyHtml\": \"...\"} and nothing else.",
+  "user": "Event facts:\nTitle: Astronomy for Beginners\nDescription: An illustrated talk on reading the night sky, followed by stargazing on the terrace if skies are clear.\nCategory: Education\nDate/time (ISO 8601): 2026-10-20T19:00:00+01:00\nVenue: Lecture Room B\nPrice: £6",
+  "text": "```json\n{\"subject\": \"Look Up! Astronomy for Beginners – 20 Oct, 7 pm\", \"bodyHtml\": \"<h2>Astronomy for Beginners</h2>\\n<p>Have you ever wanted to make sense of the night sky? Join us on <strong>Tuesday, 20 October at 7:00 pm</strong> in <strong>Lecture Room B</strong> for an illustrated talk that will help you find your way among the stars.</p>\\n<p>Our speaker will guide you through the basics of reading the night sky, and — if the clouds cooperate — we'll head out to the terrace afterwards for a spot of live stargazing.</p>\\n<ul>\\n  <li><strong>Date:</strong> Tuesday, 20 October 2026</li>\\n  <li><strong>Time:</strong> 7:00 pm</li>\\n  <li><strong>Venue:</strong> Lecture Room B</li>\\n  <li><strong>Tickets:</strong> £6</li>\\n</ul>\\n<p>Whether you're a complete newcomer or simply curious, this is a lovely way to spend an autumn evening. We hope to see you there!</p>\"}\n```",
+  "input_tokens": 253,
+  "output_tokens": 286
+}

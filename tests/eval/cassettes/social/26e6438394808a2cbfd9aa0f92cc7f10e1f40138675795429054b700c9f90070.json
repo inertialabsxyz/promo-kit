@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You are an expert social media copywriter creating promotional posts for local events. Write in the brand's established voice and keep every post engaging and appropriate for the target platform.\nGround every post strictly in the facts provided: never invent or alter dates, times, prices, venues, or names. If a detail is not given, simply omit it — do not guess or fabricate a value.\nRespond only with the requested JSON object and nothing else.",
+  "user": "Event details (use only these facts, verbatim):\nTitle: Community Litter Pick\nDescription: Join neighbours for a morning tidying up the towpath. Gloves and bags provided.\n\nTarget platform: x\nRules:\n- Keep each caption at or under 280 characters.\n\nWrite three posts for this promotion cadence:\n- announce: the first announcement introducing the event\n- mid: a mid-cycle reminder that builds momentum\n- lastcall: an urgent final call shortly before the event\n\nRespond with a single JSON object and nothing else, in exactly this form:\n{\"announce\": \"<post text>\", \"mid\": \"<post text>\", \"lastcall\": \"<post text>\"}",
+  "text": "{\"announce\": \"🌿 Calling all neighbours! Join us for a Community Litter Pick along the towpath. Gloves & bags provided — just bring yourself and good vibes. Let's keep our community beautiful together! #LitterPick #CommunityLove\", \"mid\": \"Have you signed up for our Community Litter Pick yet? 🧤 Neighbours are rallying to tidy up the towpath — gloves & bags sorted, all you need to do is show up. Spread the word! #CommunitySpirit\", \"lastcall\": \"⏰ Last chance! Our Community Litter Pick is almost here. Join your neighbours on the towpath — gloves & bags provided. Don't miss it! #LitterPick #TakeAction\"}",
+  "input_tokens": 255,
+  "output_tokens": 179
+}

@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You write announcement emails for a small culture centre. Produce a subject line and an HTML email body that is warm, concise, and on-brand. Use ONLY the event facts you are given: never invent a date, time, price, venue, or name that is not supplied, and omit any field that is missing rather than guessing. The body must be a fragment of valid HTML (paragraphs, and optionally a heading or list) with no <html>, <head>, or <body> wrapper — it is embedded inside an email template. Do not include an unsubscribe link; the template adds one. Respond with ONLY a JSON object of the form {\"subject\": \"...\", \"bodyHtml\": \"...\"} and nothing else.",
+  "user": "Event facts:\nTitle: Vintage & Vinyl Market\nDescription: Crate-diggers and thrifters unite: records, retro fashion, and homeware from 20+ sellers.\nCategory: Market\nDate/time (ISO 8601): 2026-07-11T10:00:00+01:00\nVenue: Warehouse 4\nPrice: £2 entry",
+  "text": "```json\n{\"subject\": \"Dig In: Vintage & Vinyl Market is Coming to Warehouse 4 🎶\", \"bodyHtml\": \"<h2>Vintage & Vinyl Market</h2>\\n<p>Crate-diggers and thrifters, this one's for you. Join us at <strong>Warehouse 4</strong> for a brilliant day of records, retro fashion, and homeware from more than 20 independent sellers.</p>\\n<ul>\\n  <li><strong>Date:</strong> Saturday, 11 July 2026</li>\\n  <li><strong>Time:</strong> 10:00 am</li>\\n  <li><strong>Venue:</strong> Warehouse 4</li>\\n  <li><strong>Entry:</strong> £2</li>\\n</ul>\\n<p>Whether you're hunting for a rare pressing, a statement piece for your wardrobe, or something special for your home, there's plenty to discover. We'd love to see you there!</p>\"}\n```",
+  "input_tokens": 258,
+  "output_tokens": 244
+}

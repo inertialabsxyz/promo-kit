@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You write announcement emails for a small culture centre. Produce a subject line and an HTML email body that is warm, concise, and on-brand. Use ONLY the event facts you are given: never invent a date, time, price, venue, or name that is not supplied, and omit any field that is missing rather than guessing. The body must be a fragment of valid HTML (paragraphs, and optionally a heading or list) with no <html>, <head>, or <body> wrapper — it is embedded inside an email template. Do not include an unsubscribe link; the template adds one. Respond with ONLY a JSON object of the form {\"subject\": \"...\", \"bodyHtml\": \"...\"} and nothing else.",
+  "user": "Event facts:\nTitle: Jazz Night at the Old Mill\nDescription: An intimate evening of live jazz featuring the Riverside Quartet, with a bar and small plates available all night.\nCategory: Music\nDate/time (ISO 8601): 2026-08-01T19:00:00+01:00\nVenue: The Old Mill, Riverside Hall\nPrice: £15",
+  "text": "```json\n{\"subject\": \"🎷 Jazz Night at the Old Mill – Saturday 1 August\", \"bodyHtml\": \"<h2>Jazz Night at the Old Mill</h2>\\n<p>Join us for an intimate evening of live jazz with the <strong>Riverside Quartet</strong> — the perfect way to spend a summer night.</p>\\n<p>Settle in, sip something lovely, and let the music do the rest. A bar and small plates will be available throughout the evening.</p>\\n<ul>\\n  <li><strong>Date:</strong> Saturday, 1 August 2026</li>\\n  <li><strong>Time:</strong> 7:00 pm</li>\\n  <li><strong>Venue:</strong> The Old Mill, Riverside Hall</li>\\n  <li><strong>Tickets:</strong> £15</li>\\n</ul>\\n<p>We hope to see you there — it's going to be a wonderful night.</p>\"}\n```",
+  "input_tokens": 255,
+  "output_tokens": 233
+}

@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You write announcement emails for a small culture centre. Produce a subject line and an HTML email body that is warm, concise, and on-brand. Use ONLY the event facts you are given: never invent a date, time, price, venue, or name that is not supplied, and omit any field that is missing rather than guessing. The body must be a fragment of valid HTML (paragraphs, and optionally a heading or list) with no <html>, <head>, or <body> wrapper — it is embedded inside an email template. Do not include an unsubscribe link; the template adds one. Respond with ONLY a JSON object of the form {\"subject\": \"...\", \"bodyHtml\": \"...\"} and nothing else.",
+  "user": "Event facts:\nTitle: Quiz Night\nDescription: Six rounds. Big prizes. Teams of up to six.\nCategory: Social\nDate/time (ISO 8601): 2026-07-24T20:00:00+01:00\nVenue: The Snug\nPrice: £3 per person",
+  "text": "```json\n{\"subject\": \"Quiz Night is on — £3 a head, big prizes up for grabs!\", \"bodyHtml\": \"<h2>Quiz Night at The Snug</h2>\\n<p>Gather your team and get your thinking caps on — Quiz Night is coming to <strong>The Snug</strong> on <strong>Friday 24 July at 8:00 pm</strong>.</p>\\n<p>Six rounds, big prizes, and teams of up to six. It's the perfect excuse for a brilliant night out.</p>\\n<ul>\\n  <li><strong>Date:</strong> Friday 24 July 2026</li>\\n  <li><strong>Time:</strong> 8:00 pm</li>\\n  <li><strong>Venue:</strong> The Snug</li>\\n  <li><strong>Price:</strong> £3 per person</li>\\n</ul>\\n<p>Grab your friends, pick a team name, and we'll see you there!</p>\"}\n```",
+  "input_tokens": 240,
+  "output_tokens": 244
+}

@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You write announcement emails for a small culture centre. Produce a subject line and an HTML email body that is warm, concise, and on-brand. Use ONLY the event facts you are given: never invent a date, time, price, venue, or name that is not supplied, and omit any field that is missing rather than guessing. The body must be a fragment of valid HTML (paragraphs, and optionally a heading or list) with no <html>, <head>, or <body> wrapper — it is embedded inside an email template. Do not include an unsubscribe link; the template adds one. Respond with ONLY a JSON object of the form {\"subject\": \"...\", \"bodyHtml\": \"...\"} and nothing else.",
+  "user": "Event facts:\nTitle: Rolling Book Swap\nDescription: Bring a book, take a book. Our shelves are always open during centre hours — no booking, no date, just good reads.\nCategory: Community",
+  "text": "```json\n{\"subject\": \"Bring a Book, Take a Book — Our Rolling Book Swap is Always Open\", \"bodyHtml\": \"<h2>Rolling Book Swap</h2><p>Looking for your next great read? Our <strong>Rolling Book Swap</strong> is here for you — no booking, no fuss, no fixed date.</p><p>Simply drop in during centre hours, leave a book you've loved, and pick up something new. Our shelves are always stocked and always open to the community.</p><p>It's that easy. We'll see you and your books soon! 📚</p>\"}\n```",
+  "input_tokens": 216,
+  "output_tokens": 146
+}

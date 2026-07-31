@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from promokit.config import Settings
+from promokit.generators.social import CADENCES, limit_for
 
 
 def test_defaults() -> None:
@@ -22,6 +23,19 @@ def test_default_model_accepts_a_pinned_temperature() -> None:
     settings = Settings()
     assert settings.model == "claude-sonnet-4-6"
     assert settings.temperature == 0.0
+
+
+def test_max_tokens_fits_the_largest_social_reply() -> None:
+    # Regression: at max_tokens=1024 the model was truncated mid-caption while writing the three
+    # Instagram variants, so the JSON reply had no closing brace and parsing raised. The cap must
+    # hold the largest reply the social prompt can legitimately ask for: three captions at
+    # Instagram's EV-2 ceiling, in one JSON object.
+    ceiling = limit_for("instagram").max_chars
+    # ~4 characters per token is a generous floor; emoji and hashtags tokenize worse than prose.
+    floor = len(CADENCES) * ceiling // 4
+    assert Settings().max_tokens >= floor, (
+        f"max_tokens must fit {len(CADENCES)} Instagram captions of {ceiling} chars (>= {floor})"
+    )
 
 
 def test_secret_values_are_masked_in_repr() -> None:

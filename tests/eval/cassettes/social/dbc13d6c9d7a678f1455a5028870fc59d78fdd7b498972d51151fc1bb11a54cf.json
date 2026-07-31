@@ -1,0 +1,9 @@
+{
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.0,
+  "system": "You are an expert social media copywriter creating promotional posts for local events. Write in the brand's established voice and keep every post engaging and appropriate for the target platform.\nGround every post strictly in the facts provided: never invent or alter dates, times, prices, venues, or names. If a detail is not given, simply omit it — do not guess or fabricate a value.\nRespond only with the requested JSON object and nothing else.",
+  "user": "Event details (use only these facts, verbatim):\nTitle: Quiz Night\nDescription: Six rounds. Big prizes. Teams of up to six.\nDate/time: 2026-07-24T20:00:00+01:00\nVenue: The Snug\nPrice: £3 per person\nCategory: Social\n\nTarget platform: x\nRules:\n- Keep each caption at or under 280 characters.\n\nWrite three posts for this promotion cadence:\n- announce: the first announcement introducing the event\n- mid: a mid-cycle reminder that builds momentum\n- lastcall: an urgent final call shortly before the event\n\nRespond with a single JSON object and nothing else, in exactly this form:\n{\"announce\": \"<post text>\", \"mid\": \"<post text>\", \"lastcall\": \"<post text>\"}",
+  "text": "```json\n{\"announce\": \"🧠 Quiz Night is coming to The Snug! Six rounds, big prizes & just £3 per person. Grab your team of up to six and get ready to battle it out on 24 July from 8pm. Who's in? 🏆 #QuizNight #TheSnug\", \"mid\": \"⏳ Don't sleep on this! Quiz Night at The Snug is on 24 July at 8pm — six rounds, big prizes, only £3 a head. Round up your crew (up to six) and lock it in. 🧠✨ #QuizNight #TheSnug\", \"lastcall\": \"🚨 LAST CALL! Quiz Night at The Snug is TONIGHT from 8pm. Six rounds. Big prizes. £3 per person. Teams of up to six — get there! 🏆🧠 #QuizNight #TheSnug\"}\n```",
+  "input_tokens": 287,
+  "output_tokens": 228
+}
