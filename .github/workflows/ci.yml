@@ -151,10 +151,13 @@ jobs:
           done
           curl -fsS localhost:8000/health | grep -q '"status":"ok"'
 
-          # The templates resolve from the image's own path, not the repo-layout fallback that
-          # does not exist for a site-packages install (checklist blocker 1).
+          # Both generators' templates resolve from the image's own paths, not the repo-layout
+          # fallback that does not exist for a site-packages install (checklist blocker 1). The
+          # email half is here because it did not resolve, and only a live request showed it.
           docker exec promo-kit python -c \
             "from promokit.generators.poster import available_templates as t; assert t(), 'no poster templates in the image'"
+          docker exec promo-kit python -c \
+            "from promokit.generators.email import _load_template; assert _load_template(), 'no email template in the image'"
 
           # Chromium under root in a container is a needless privilege.
           test "$(docker exec promo-kit id -u)" != "0"

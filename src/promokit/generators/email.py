@@ -14,13 +14,11 @@ import json
 from pathlib import Path
 
 from promokit.brandvoice import resolve_brand_voice
+from promokit.config import get_settings
 from promokit.providers import get_provider
 from promokit.schemas import EmailAsset, EventIn, Options
 
-# The template ships under ``templates/email/`` and is resolved relative to the repo root so
-# loading is independent of the process working directory.
-_REPO_ROOT = Path(__file__).resolve().parents[3]
-_TEMPLATE_PATH = _REPO_ROOT / "templates" / "email" / "default.html"
+_TEMPLATE_NAME = "default.html"
 
 _UNSUBSCRIBE_PLACEHOLDER = "{{unsubscribe}}"
 
@@ -94,8 +92,23 @@ def render_email(*, template: str, subject: str, title: str, body: str) -> str:
     )
 
 
+def _template_dir() -> Path:
+    """Resolve the email template directory, the same way `poster._template_dir` does.
+
+    ``Path(__file__).parents[3] / "templates"`` alone is a **repo-layout** path: under the image's
+    site-packages install it resolves to ``/app/.venv/lib/python3.12/templates``, which does not
+    exist, so every email failed soft in the container while the offline suite — which runs from a
+    checkout, where the fallback happens to resolve — stayed green. The configured path is what the
+    image sets; the fallback is only for tests and `uv run` from a checkout.
+    """
+    configured = get_settings().email_template_dir
+    if configured.exists():
+        return configured
+    return Path(__file__).resolve().parents[3] / "templates" / "email"
+
+
 def _load_template() -> str:
-    return _TEMPLATE_PATH.read_text(encoding="utf-8")
+    return (_template_dir() / _TEMPLATE_NAME).read_text(encoding="utf-8")
 
 
 class EmailGenerator:

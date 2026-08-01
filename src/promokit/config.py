@@ -101,8 +101,11 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_json: bool = True  # structured JSON lines in production; set False for readable local logs
 
-    # Asset resources.
+    # Asset resources. Both are resolved relative to the service's working directory when they
+    # exist, so the container points them at its own `/app/templates/...`; the repo-layout fallback
+    # in each generator only serves tests and `uv run` from a checkout.
     poster_template_dir: Path = Path("templates/poster")
+    email_template_dir: Path = Path("templates/email")
     cassette_dir: Path = Path("tests/eval/cassettes")
 
 

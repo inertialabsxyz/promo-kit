@@ -348,6 +348,58 @@ def test_an_over_cap_hint_is_rejected_by_regenerate_too() -> None:
     assert response.json()["error"] == "validation_error"
 
 
+# --- Templates resolve the way the image configures them (blocker 1) --------------------------
+
+
+@pytest.mark.parametrize(
+    ("module_name", "setting", "subdir", "load"),
+    [
+        ("promokit.generators.email", "email_template_dir", "email", lambda m: m._load_template()),
+        (
+            "promokit.generators.poster",
+            "poster_template_dir",
+            "poster",
+            lambda m: m._load_template("default"),
+        ),
+    ],
+)
+def test_a_generator_loads_its_template_from_the_configured_directory(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    module_name: str,
+    setting: str,
+    subdir: str,
+    load: Any,
+) -> None:
+    """The regression guard for the email slot failing 100% inside the container.
+
+    Both generators fall back to ``Path(__file__).parents[3] / "templates"`` — a **repo-layout**
+    path. Under the image's site-packages install that resolves to a directory which does not
+    exist, so the configured path is the only one that works there (checklist blocker 1, which
+    calls this out for the poster; email had no configured path at all and so failed soft on every
+    live request while the offline suite, running from a checkout where the fallback happens to
+    resolve, stayed green).
+
+    Pointing the setting at a directory that is *not* the repo's is what makes this fail if a
+    generator goes back to ignoring it — the fallback can no longer supply the answer by accident.
+    """
+    import importlib
+
+    module = importlib.import_module(module_name)
+    template_dir = tmp_path / subdir
+    template_dir.mkdir()
+    (template_dir / "default.html").write_text("<p>configured</p>", encoding="utf-8")
+
+    monkeypatch.setattr(
+        module, "get_settings", lambda: Settings(api_key=TEST_API_KEY, **{setting: template_dir})
+    )
+
+    assert module._template_dir() == template_dir
+    # Loading through the configured directory too, not just resolving to it: a module-level
+    # constant baked at import time is exactly how the email bug got in.
+    assert load(module) == "<p>configured</p>"
+
+
 def test_a_request_inside_the_bounds_is_still_accepted() -> None:
     # The caps must not have narrowed the contract: the largest legal request still works, which is
     # what stops a bound being tightened until it rejects real events.
