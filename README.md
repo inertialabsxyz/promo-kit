@@ -255,6 +255,7 @@ well above the golden set's maxima, so no real event is affected; exceeding one 
 | Variable | Default | Purpose |
 |---|---|---|
 | `PROMOKIT_POSTER_TEMPLATE_DIR` | `templates/poster` | Selectable poster templates (`*.html`). Set explicitly in the image — the fallback is a repo-layout path |
+| `PROMOKIT_EMAIL_TEMPLATE_DIR` | `templates/email` | The email wrapper template (`default.html`). Set explicitly in the image, for the same reason |
 | `PROMOKIT_CASSETTE_DIR` | `tests/eval/cassettes` | Recorded LLM responses for offline tests |
 
 Two further flags are plain environment switches rather than settings:

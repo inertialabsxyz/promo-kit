@@ -41,11 +41,14 @@ caveat in [Rate limiting](#rate-limiting) below.
 - **It runs as `pwuser`**, the base image's unprivileged account. Chromium under root in a
   container is a needless privilege. `/app` is read-only to the service; it writes nothing outside
   `/tmp`.
-- **`templates/` ships in the image** at `/app/templates`, and `PROMOKIT_POSTER_TEMPLATE_DIR` is
-  set to `/app/templates/poster`. This matters: `poster._template_dir()` falls back to a
-  *repo-layout* path (`<package>/../../../templates/poster`) that does not exist for the
-  site-packages install the image performs, so without the explicit setting the fallback would
-  silently yield an empty template set. See [Verifying a build](#verifying-a-build).
+- **`templates/` ships in the image** at `/app/templates`, with `PROMOKIT_POSTER_TEMPLATE_DIR` and
+  `PROMOKIT_EMAIL_TEMPLATE_DIR` set to `/app/templates/poster` and `/app/templates/email`. This
+  matters: both generators' `_template_dir()` fall back to a *repo-layout* path
+  (`<package>/../../../templates/...`) that does not exist for the site-packages install the image
+  performs, so without the explicit settings the poster yields an empty template set and the email
+  slot fails soft on every request. Email was exactly that bug, and only the live smoke test found
+  it — the offline suite runs from a checkout, where the fallback resolves. See
+  [Verifying a build](#verifying-a-build).
 - **No secret is baked in.** `.env` is gitignored, untracked, and excluded by `.dockerignore`
   along with `tests/`, `docs/`, `.git/`, `.venv/`, `prompts/` and the tool caches. See
   [Secrets](#secrets).
@@ -75,6 +78,11 @@ curl -fsS localhost:8000/health
 docker exec promo-kit python -c \
   "from promokit.generators.poster import available_templates; print(available_templates())"
 # → a non-empty set — the template path resolves in the image, not via the repo fallback
+
+docker exec promo-kit python -c \
+  "from promokit.generators.email import _load_template; print(len(_load_template()))"
+# → a non-zero length. Check both: email shipped with only the repo fallback and failed soft on
+#   every request in the image, and no offline test could see it. CI now asserts both on each build.
 
 docker exec promo-kit id -u
 # → non-zero: not running as root
@@ -150,6 +158,7 @@ is *deployment-specific* about them.
 | `PROMOKIT_API_KEY` | Must be set. Auth **fails closed**: with no key configured every request is rejected `401`, so an unset value is a dead service, not an open one. |
 | `PROMOKIT_ANTHROPIC_API_KEY` | Provider key, server-side only. `SecretStr`, never echoed in a response or a log line (NFR-6). |
 | `PROMOKIT_POSTER_TEMPLATE_DIR` | Set to `/app/templates/poster` **in the image**. Only override it if mounting your own templates. |
+| `PROMOKIT_EMAIL_TEMPLATE_DIR` | Set to `/app/templates/email` **in the image**. Same reason; override only to mount your own wrapper. |
 | `PROMOKIT_ASSET_TIMEOUT_SECONDS` | The per-asset budget the proxy timeout must sit above — see [Proxy](#proxy-tls-timeouts-and-body-limits). |
 | `PROMOKIT_RATE_LIMIT_PER_MINUTE` | Per key, per instance — see [Rate limiting](#rate-limiting). |
 | `PROMOKIT_MAX_CONCURRENT_RENDERS` | The multiplier on the memory limit — see [Memory](#memory-and-sizing). |
