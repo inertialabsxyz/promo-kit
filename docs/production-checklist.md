@@ -302,7 +302,9 @@ mandated pre-commit and pre-PR gates
 developer's laptop. [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) now runs both, pinned
 to Python 3.12 — the container's interpreter, so CI and production agree.
 
-- [x] Add a workflow running `make check` on every push and PR.
+- [x] Add a workflow running `make check` on every push and PR. *Precisely: every pull request and
+      every push to `main`. Every change reaches `main` through a PR, so the pair covers all of
+      them without running the gate twice on each push to a branch that already has one open.*
 - [x] Add `make test-eval` on PRs touching `src/promokit/generators/**`, `providers/**`,
       `schemas.py`, or a prompt. It replays cassettes and runs fully offline (**186 passed, 1
       skipped**, ~21s, no network), so it is CI-safe. *The path filter also covers `templates/**`

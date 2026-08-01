@@ -4,7 +4,9 @@
 # and pre-PR gates, and until this workflow existed neither had ever run anywhere but a developer's
 # machine (production checklist blocker 7). Three jobs:
 #
-#   check   — lint + type-check + unit/integration, on every push and pull request.
+#   check   — lint + type-check + unit/integration, on every pull request and every push to main.
+#             (Every change reaches main through a PR, so that pair covers all of them without
+#             running the gate twice for each push to a branch that already has one open.)
 #   eval    — the Layer 1 contract evals, on pull requests that touch what they cover.
 #   docker  — builds and *serves* the deployable image, so blocker 1 stays true.
 #
