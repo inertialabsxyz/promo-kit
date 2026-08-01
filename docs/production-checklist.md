@@ -7,7 +7,7 @@ out-of-scope or Phase-2 concerns.
 
 **Status — after the production hardening run.** All six delivery phases
 ([architecture §13](promo-kit-architecture.md#13-phased-delivery)) plus the hardening phases below
-are merged. `make check` → **254 passed**. `make test-eval` → **186 passed, 1 skipped**. Both gates
+are merged. `make check` → **256 passed**. `make test-eval` → **186 passed, 1 skipped**. Both gates
 now run in CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) on Python 3.12 — the
 container's interpreter — rather than only on a laptop.
 
