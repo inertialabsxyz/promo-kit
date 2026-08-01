@@ -7,7 +7,7 @@ out-of-scope or Phase-2 concerns.
 
 **Status — after the production hardening run.** All six delivery phases
 ([architecture §13](promo-kit-architecture.md#13-phased-delivery)) plus the hardening phases below
-are merged. `make check` → **256 passed**. `make test-eval` → **186 passed, 1 skipped**. Both gates
+are merged. `make check` → **258 passed**. `make test-eval` → **186 passed, 1 skipped**. Both gates
 now run in CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) on Python 3.12 — the
 container's interpreter — rather than only on a laptop.
 
@@ -16,14 +16,20 @@ there **are** structured log lines with a correlation id and token totals, the f
 returns inside its budget (measured, [`latency-baseline.md`](latency-baseline.md)), untrusted input
 is bounded at the boundary, and the browser is launched once rather than per request.
 
-**What remains cannot be closed from a checkout.** Every unticked item below needs one of three
-things this repo does not have: a **live provider key**, a **deploy platform**, or a **load test**
+**It has now run outside a test process.** The built image was driven with a live key: `200` in
+19.3s, all four slots `ok`, poster decoding to 1080×1350, 532,731-byte response, 206MiB peak. That
+run also found the one defect no offline test could — the email template resolving through a
+repo-layout path that does not exist inside the image, so every email failed soft in the container
+while the suite stayed green. It is fixed, regression-tested, and probed in CI.
+
+**What remains cannot be closed from a checkout.** Every unticked item below needs one of two
+things this repo does not have: a **deploy platform** (with TLS in front of it), or a **load test**
 at real concurrency. Each carries a note saying which. An honest remainder is worth more than a
 fully-ticked document.
 
 | Left to do | Blocker | Needs |
 |---|---|---|
-| Live smoke test: four `status:"ok"` slots over HTTPS | 1 | a live provider key ([command](deployment.md#the-live-key-smoke-test--run-this-by-hand)) |
+| Re-run the live smoke test **over HTTPS** — done over HTTP on the container, all four slots `ok` | 1 | TLS in front of a deployed instance ([command](deployment.md#the-live-key-smoke-test--run-this-by-hand)) |
 | Confirm route exposure + `/docs` decision on the live host | 8 | a live host — rides with the smoke test |
 | Load-test at real concurrency, set `MEMORY` from the measurement | 3 | a deployed instance |
 | Size the instance for Chromium | 1 | the load test above |
@@ -131,7 +137,13 @@ the deployment path.
       exist under a site-packages install. Set `PROMOKIT_POSTER_TEMPLATE_DIR` explicitly in the
       image and confirm `available_templates()` is non-empty at runtime, not just in tests.
       *Set to `/app/templates/poster`; `available_templates()` returns `{'default'}` in the running
-      container, and CI asserts it on every build.*
+      container, and CI asserts it on every build. **The same defect was live in `email.py`, which
+      this item did not name:** it had no configured path at all, only the repo-layout constant, so
+      the email slot failed soft on **every** request inside the image
+      (`/app/.venv/lib/python3.12/templates/email/default.html`). Only the live smoke test below
+      surfaced it — the offline suite runs from a checkout, where the fallback resolves by accident.
+      Fixed in the integration phase: `email_template_dir` in config, `PROMOKIT_EMAIL_TEMPLATE_DIR`
+      in the image, a regression test over both generators, and a CI probe of each in the image.*
 - [x] Run as a non-root user; Chromium under root in a container is a needless privilege.
       *`USER pwuser`; `id -u` is `1001` in the running container, asserted in CI.*
 - [x] Wire a container healthcheck to `GET /health` (already unauthenticated, already returns
@@ -139,16 +151,23 @@ the deployment path.
       *`HEALTHCHECK` in the `Dockerfile`; platform probe guidance in `deployment.md`.*
 - [ ] Size the instance for Chromium. Architecture §9 budgets ~300MB for the runtime; see
       blocker 3 — actual peak is per-concurrent-request, not per-container.
-      *Needs a load test. `MEMORY=1g` is derived from architecture §9's estimate, not measured — see
-      blocker 3's load-test item, which this one depends on.*
+      *Still needs a load test, but no longer unmeasured: the live smoke test below peaked at
+      **206MiB of the 1GiB limit (20%)** at concurrency 1, against §9's ~300MB estimate. `MEMORY=1g`
+      therefore looks right for a single supervised event and is not yet justified for concurrent
+      traffic — that is blocker 3's load-test item, which this one still depends on.*
 - [ ] Smoke test the built image end to end: `POST /promokit` with a real key over HTTPS returns
       four `status:"ok"` slots, and the poster `data:` URL decodes to a 1080×1350 PNG.
-      *Needs a live key — it makes billed provider calls, so it is deliberately not automated. The
-      exact command and pass condition are in
-      [`deployment.md`](deployment.md#the-live-key-smoke-test--run-this-by-hand). Everything it
-      checks that does not need the key — routing, fan-out, four `ok` slots over replayed cassettes,
-      three cadences per platform, a poster decoding to 1080×1350 — is asserted offline by
-      `tests/integration/test_production_contract.py`.*
+      *Run against the built image with a live key — **all four slots `ok`**, poster decoding to
+      **(1080, 1350)**, 394,530-byte PNG, six social entries (three cadences × two platforms),
+      `200` in **19.3s**, 532,731-byte response. `401` without the header and `/health` `200`
+      without one were confirmed on the same container. **It found a real defect** — the email
+      template path above — which is the whole reason this item is not automatable away.
+      **Unticked for one reason: it ran over plain HTTP against `localhost`, not HTTPS against a
+      deployed host**, because TLS termination is blocker 8's still-open item and there is nothing
+      to deploy to yet. Re-run it as written in
+      [`deployment.md`](deployment.md#the-live-key-smoke-test--run-this-by-hand) once TLS is in
+      front of a real instance; that is the only leg left. Everything not needing the key is
+      asserted offline by `tests/integration/test_production_contract.py`.*
 
 ### 2. Social copy fails on live traffic — [issue #4](https://github.com/inertialabsxyz/promo-kit/issues/4)
 
@@ -176,7 +195,9 @@ cassettes, and cassette reads are instant, so CI was green throughout.
       record the number.** *Done — [`latency-baseline.md`](latency-baseline.md). The slowest single
       completion was 25.68s and social projects to a ~21s median even once concurrent, so the 20s
       budget was raised to **45s**, with `provider_max_retries` 1 and `provider_timeout_seconds` 35s
-      sized to fit inside it.*
+      sized to fit inside it. **Confirmed end to end** by blocker 1's smoke test through the built
+      image: social `ok` at **19.3s** — comfortably inside 45s, and over the old 20s budget, which
+      is the defect this blocker described, reproduced and then closed.*
 
 ### 3. Poster rendering launches a whole browser per request
 
@@ -346,17 +367,20 @@ Also added, because it is what CI is *for*: the image is built **and served** on
       *Needs the live host. The decision is made and written down — `/docs`, `/redoc` and
       `/openapi.json` are schema-only and should be blocked at the proxy for anything
       internet-facing ([`deployment.md`](deployment.md#route-exposure)) — and the auth half is
-      covered by integration tests, but "confirm on the live host" is by definition a live check.
-      It rides with the smoke test in blocker 1.*
+      covered by integration tests. Confirmed **against the running container** during the blocker-1
+      smoke test: `POST /promokit` without the header is `401`, `GET /health` without one is `200`.
+      What is left is the same check against the deployed host behind its proxy; it rides with the
+      smoke test in blocker 1.*
 - [ ] **Response size.** Every kit inlines the poster as a base64 `data:` URL — a ~1080×1350 PNG in
       JSON on every response. Measure it, confirm the host tolerates it, and check no proxy body
       limit sits below it. (Architecture §9 offers an object store as the alternative — deferred,
       see below.)
-      *Measured: **511,360 bytes** from the built image with the stub provider (a floor — no hero
-      image), of which the poster field is 510,746 characters; the PNG itself is 383,043 bytes at
-      1080×1350. `deployment.md` recommends a **2MB** proxy ceiling and carries the reproduction
-      command. The two halves that remain — confirming the *host* tolerates it, and that no proxy
-      limit sits below it — need the deploy.*
+      *Measured twice from the built image: **511,360 bytes** with the stub provider, and
+      **532,731 bytes** on the live-key smoke test (a 394,530-byte PNG at 1080×1350, plus real copy
+      for the other three slots). Both are floors — neither event carried a hero image. The poster
+      dominates and the model's copy moves the total by ~4%, so the **2MB** proxy ceiling
+      `deployment.md` recommends holds with room to spare. The two halves that remain — confirming
+      the *host* tolerates it, and that no proxy limit sits below it — need the deploy.*
 - [ ] Terminate TLS in front of the service and set sane proxy timeouts above the **~45s** worst
       case (`asset_timeout_seconds`, raised from 20s by the latency baseline).
       *Needs the deploy platform. The values are chosen: **60s** proxy read timeout, giving headroom
