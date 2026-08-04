@@ -13,6 +13,8 @@ make typecheck   # mypy over the package
 make test        # all tests: unit + integration
 make test-unit   # pytest tests/unit  (pure functions, no network/browser)
 make test-eval   # pytest tests/eval  (Layer 1 deterministic contract evals over the golden set)
+make test-quality # pytest tests/quality (Layer 2 rubric evals) — LIVE AND BILLED, run by hand
+make eval-baseline # record a new accepted Layer 2 baseline — LIVE AND BILLED
 make fix         # ruff format + ruff check --fix (auto-fix safe issues)
 ```
 
@@ -93,8 +95,41 @@ requirements §12:
 | EV-7 Partial results | with one generator forced to fail, the others still return; failed asset reports `status:"error"` | FR-9 |
 | EV-8 Fact grounding | input facts (date/time, price, venue, names) appear verbatim; no invented values | D2 |
 
-Layer 2 (rubric-based LLM-as-judge for brand-voice fit, copy quality, regeneration steering) and
-Layer 3 (production metrics) are described in requirements §12; they are not part of the CI gate.
+Layer 3 (production metrics) is described in requirements §12; it needs the host to report usage
+back and is not part of any gate here.
+
+## Layer 2 quality evals (`tests/quality/`)
+
+Rubric-based LLM-as-judge over the golden set. **EV-10** (copy quality) and **EV-11** (regeneration
+steering) are implemented. **EV-9** (brand-voice fit) is not: it scores output against the host's
+supplied example posts, and the golden set has none — choosing the culture centre's best posts is
+an adoption-stage decision for the centre, not an engineering gap.
+
+Run `make test-quality` **before shipping any change to a prompt, a generator's authoring logic,
+or the pinned model.** That is the trigger requirements §12 records for this layer. It is not in
+`make check` or `make test-eval`, and it is not in CI.
+
+**It cannot run offline, and that is structural.** A cassette key is
+`SHA-256(model, temperature, system, user)`, so a prompt change misses every cassette — and the
+judge's job is to read output that no cassette contains. Layer 2 is therefore live and billed, in
+the same category as the container smoke test. Two guards keep that deliberate: it lives outside
+`tests/eval/` so `make test-eval` cannot reach it, and every test skips unless
+`PROMOKIT_QUALITY=1` is set, which only `make test-quality` does.
+
+Design rules for anything added to this layer:
+
+- **Pairwise, not absolute.** Absolute rubric scores drift between runs by more than the effect
+  being measured. Ask "which of these two is better?" and store baseline *outputs*, not scores.
+- **The judge is content; the gate is code.** `judge.py` returns a preference and a reason;
+  `gate.py` owns every threshold and the pass/fail. Never let the model decide the outcome.
+- **Cancel position bias.** Presentation order is fixed by a hash of the comparison id, so it is
+  stable across runs but roughly half-swapped across a set. Undo the swap before returning.
+- **Ties are excluded, not split** — a tie is evidence of no difference, not half a win.
+- **Regenerate the baseline only after a change is reviewed and accepted.** Rebuilding it from the
+  code under test makes the gate compare a thing to itself and pass vacuously.
+
+The judge itself needs periodic calibration against human judgement (§12). A judge nobody has
+checked has only moved the trust problem, not solved it.
 
 ## What to test at each layer
 
