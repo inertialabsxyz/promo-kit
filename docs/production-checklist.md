@@ -459,10 +459,10 @@ the **trigger** that flips it into scope.
   LLM-as-judge, `make test-quality`, billed by necessity: the judge reads a (baseline, candidate)
   pair no cassette contains, so that call cannot be replayed. Everything either side of it is
   offline — `make eval-baseline` replays the committed cassettes for free. **EV-9 remains
-  deferred**, and not for engineering
-  reasons: it scores output against the host's supplied example posts and the golden set has
-  none — see the brand-voice corpus item under Adoption-stage. *Trigger:* the centre supplies its
-  best posts; at that point EV-9 is a rubric away, the harness already exists.
+  deferred**, and not for engineering reasons: it scores output against the host's supplied example
+  posts and the golden set has none — see the brand-voice corpus item under Adoption-stage.
+  *Trigger:* the centre supplies its best posts; at that point EV-9 is a rubric away, the harness
+  already exists.
 - **Layer 3 production metrics — EV-12 minor-edit publish rate, EV-13 regeneration rate.** These
   require the *host* to report edit distance and regeneration counts back; promo-kit cannot observe
   them, being stateless. *Trigger:* the host's edit UI ships — EV-12 is §11's best proxy for real
@@ -492,5 +492,8 @@ the **trigger** that flips it into scope.
   staff cannot conveniently edit still cost hours. Worth confirming the host's plan for it before
   counting the integration as done.
 - **`PROMOKIT_LANDING_POLISH`.** Off by default; the deterministic landing path always works and
-  the polish degrades back to it. Turn it on deliberately, after Layer 2 evals exist to show it
-  actually improves the copy.
+  the polish degrades back to it. Turn it on deliberately, after a Layer 2 eval shows it actually
+  improves the copy. Layer 2 now exists but does **not** cover this: EV-10 judges only the
+  LLM-authored social and email assets, and landing is deterministic assembly unless this flag is
+  set, so there is nothing for a rubric to compare until it is. Judging the polished landing body
+  against the deterministic one is the eval this bullet is waiting on.
