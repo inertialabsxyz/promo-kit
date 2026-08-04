@@ -26,7 +26,7 @@ from promokit.config import Settings
 from promokit.generators.email import EmailGenerator
 from promokit.providers import use_provider
 from promokit.providers.cassette import RECORD_ENV, CassetteLLMProvider, record_enabled
-from promokit.providers.llm import AnthropicProvider, Completion
+from promokit.providers.llm import AnthropicProvider, Completion, JSONSchema
 from promokit.schemas import EmailAsset, EventIn, Options
 
 _CASSETTE_DIR = Path(__file__).parent / "cassettes" / "email"
@@ -82,7 +82,9 @@ def test_email_contract_over_golden_set(record: dict[str, Any]) -> None:
 class _FakeRealProvider:
     """Stands in for ``AnthropicProvider`` so the record path runs without a network call."""
 
-    async def complete(self, system: str, user: str) -> Completion:
+    async def complete(
+        self, system: str, user: str, schema: JSONSchema | None = None
+    ) -> Completion:
         payload = json.dumps({"subject": "Tea", "bodyHtml": "<p>Cake too.</p>"})
         return Completion(text=payload, input_tokens=0, output_tokens=0)
 

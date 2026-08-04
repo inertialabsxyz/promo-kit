@@ -19,7 +19,7 @@ import json
 import os
 from pathlib import Path
 
-from promokit.providers.llm import Completion, LLMProvider
+from promokit.providers.llm import Completion, JSONSchema, LLMProvider
 
 RECORD_ENV = "PROMOKIT_RECORD"
 
@@ -58,7 +58,11 @@ class CassetteLLMProvider:
     def _path(self, key: str) -> Path:
         return self._dir / f"{key}.json"
 
-    async def complete(self, system: str, user: str) -> Completion:
+    async def complete(
+        self, system: str, user: str, schema: JSONSchema | None = None
+    ) -> Completion:
+        # ``schema`` is ignored: a replay returns text that already parsed when it was
+        # recorded, and the key deliberately does not cover it (see ``cassette_key``).
         key = cassette_key(self._model, self._temperature, system, user)
         path = self._path(key)
 

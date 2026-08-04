@@ -27,7 +27,7 @@ from conftest import TEST_API_KEY
 from promokit.app import create_app, get_provider
 from promokit.config import Settings, get_settings
 from promokit.observability import configure_logging
-from promokit.providers.llm import Completion
+from promokit.providers.llm import Completion, JSONSchema
 from promokit.schemas import EventIn, Options
 
 ASSET_NAMES = ("social", "poster", "landing", "email")
@@ -59,14 +59,18 @@ class _FailingGenerator:
 class _UnreachableProvider:
     """Every completion fails, as in a total upstream outage (architecture §11)."""
 
-    async def complete(self, system: str, user: str) -> Completion:
+    async def complete(
+        self, system: str, user: str, schema: JSONSchema | None = None
+    ) -> Completion:
         raise ConnectionError("provider unreachable")
 
 
 class _UsageProvider:
     """Well-formed reply plus non-zero usage, so token aggregation has something to sum."""
 
-    async def complete(self, system: str, user: str) -> Completion:
+    async def complete(
+        self, system: str, user: str, schema: JSONSchema | None = None
+    ) -> Completion:
         reply = (
             '{"announce": "Jazz Night, 1 August.", "mid": "Tickets going fast.",'
             ' "lastcall": "Last call tonight.", "subject": "Jazz Night",'

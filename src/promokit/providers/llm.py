@@ -9,13 +9,17 @@ default real adapter, pinned to a fixed model + fixed temperature for reproducib
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
-from anthropic import AsyncAnthropic
-from anthropic.types import TextBlock
+from anthropic import AsyncAnthropic, Omit, omit
+from anthropic.types import OutputConfigParam, TextBlock
 
 from promokit.config import Settings
 from promokit.observability import record_tokens
+
+# A JSON Schema constraining a response. Structured outputs are a property of the *request*, so
+# they ride the protocol rather than the adapter — the generator knows the shape it needs.
+JSONSchema = dict[str, Any]
 
 
 @dataclass(frozen=True)
@@ -34,7 +38,9 @@ class LLMProvider(Protocol):
     implementations read them from there so the live call and the cassette key stay in
     agreement."""
 
-    async def complete(self, system: str, user: str) -> Completion: ...
+    async def complete(
+        self, system: str, user: str, schema: JSONSchema | None = None
+    ) -> Completion: ...
 
 
 class AnthropicProvider:
@@ -65,13 +71,25 @@ class AnthropicProvider:
             timeout=settings.provider_timeout_seconds,
         )
 
-    async def complete(self, system: str, user: str) -> Completion:
+    async def complete(
+        self, system: str, user: str, schema: JSONSchema | None = None
+    ) -> Completion:
+        # A `schema` makes the API *constrain* the response to it, rather than the prompt merely
+        # asking for JSON and the parser hoping. Asking nicely fails a few percent of the time —
+        # playful copy carrying an unescaped quote is enough — and a generator whose parse raises
+        # fails the whole asset soft (FR-9) for a problem that is not the caller's. Cassettes are
+        # unaffected: the key hashes (model, temperature, system, user), and this changes none of
+        # them, so recorded replays keep resolving.
+        output_config: OutputConfigParam | Omit = (
+            {"format": {"type": "json_schema", "schema": schema}} if schema is not None else omit
+        )
         message = await self._client.messages.create(
             model=self._model,
             max_tokens=self._max_tokens,
             temperature=self._temperature,
             system=system,
             messages=[{"role": "user", "content": user}],
+            output_config=output_config,
         )
         text = "".join(block.text for block in message.content if isinstance(block, TextBlock))
         return Completion(
@@ -87,13 +105,15 @@ class TokenAccountingProvider:
     ``Completion`` has always carried token counts and nothing read them (production checklist
     blocker 5). Counting here rather than inside each adapter means one implementation covers the
     Anthropic, cassette and stub providers alike, and neither the ``LLMProvider`` protocol nor
-    ``complete()`` grows a parameter — both are contracts other phases depend on.
+    ``complete()`` grew a parameter for it.
     """
 
     def __init__(self, inner: LLMProvider) -> None:
         self._inner = inner
 
-    async def complete(self, system: str, user: str) -> Completion:
-        completion = await self._inner.complete(system, user)
+    async def complete(
+        self, system: str, user: str, schema: JSONSchema | None = None
+    ) -> Completion:
+        completion = await self._inner.complete(system, user, schema)
         record_tokens(completion.input_tokens, completion.output_tokens)
         return completion

@@ -21,12 +21,22 @@ from typing import Literal
 
 from promokit.brandvoice import resolve_brand_voice
 from promokit.providers.context import get_provider
-from promokit.providers.llm import LLMProvider
+from promokit.providers.llm import JSONSchema, LLMProvider
 from promokit.schemas import EventIn, Options, SocialAsset, SocialVariant
 
 CadenceName = Literal["announce", "mid", "lastcall"]
 CADENCES: tuple[CadenceName, ...] = ("announce", "mid", "lastcall")
 DEFAULT_PLATFORMS: tuple[str, ...] = ("instagram", "x")
+
+# The response shape, enforced by the API rather than requested in the prompt. The user prompt
+# still describes the same object: the description is what the model writes *to*, and leaving it
+# in keeps every recorded cassette key valid (the key hashes the prompt, not this).
+VARIANTS_SCHEMA: JSONSchema = {
+    "type": "object",
+    "properties": {cadence: {"type": "string"} for cadence in ("announce", "mid", "lastcall")},
+    "required": ["announce", "mid", "lastcall"],
+    "additionalProperties": False,
+}
 
 _HASHTAG_RE = re.compile(r"#\w+")
 _MULTISPACE_RE = re.compile(r"[ \t]{2,}")
@@ -187,7 +197,9 @@ class SocialGenerator:
 
         Exceptions propagate untouched so the orchestrator can fail the whole asset soft (FR-9).
         """
-        completion = await provider.complete(system, build_user_prompt(event, platform, hint))
+        completion = await provider.complete(
+            system, build_user_prompt(event, platform, hint), VARIANTS_SCHEMA
+        )
         parsed = parse_variants(completion.text)
         return [
             SocialVariant(

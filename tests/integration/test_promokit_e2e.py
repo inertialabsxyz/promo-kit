@@ -39,7 +39,7 @@ from conftest import TEST_API_KEY, KitCassetteProvider, cassettes_recorded
 from promokit.app import create_app, get_provider
 from promokit.config import Settings, get_settings
 from promokit.generators.poster import POSTER_HEIGHT, POSTER_WIDTH
-from promokit.providers.llm import Completion
+from promokit.providers.llm import Completion, JSONSchema
 from promokit.schemas import EventIn, Options
 
 CHROMIUM_SKIP = "Chromium not installed — run `uv run playwright install chromium` (make install)"
@@ -91,7 +91,9 @@ class _ScriptedProvider:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
 
-    async def complete(self, system: str, user: str) -> Completion:
+    async def complete(
+        self, system: str, user: str, schema: JSONSchema | None = None
+    ) -> Completion:
         self.calls.append((system, user))
         return Completion(text=_SCRIPTED_REPLY, input_tokens=0, output_tokens=0)
 
