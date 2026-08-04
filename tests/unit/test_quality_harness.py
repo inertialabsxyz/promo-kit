@@ -1,0 +1,193 @@
+"""Offline tests for the Layer 2 harness (requirements §12).
+
+The harness decides whether a prompt change ships, so its arithmetic and its bias-cancellation
+have to be right for reasons no live run would reveal — a live run that judges wrongly still
+returns a confident number. Everything here is deterministic and touches no network: the judge is
+substituted, and what is asserted is the harness's own logic.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from quality import gate
+from quality.judge import Comparison, Verdict, build_judge_prompt, parse_verdict, presents_swapped
+
+RUBRIC = "Judge which is better."
+
+
+def _comparison(cid: str) -> Comparison:
+    return Comparison(id=cid, context="Event: Jazz Night", candidate_a="AAA", candidate_b="BBB")
+
+
+def _verdicts(pattern: str) -> list[Verdict]:
+    """Build verdicts from a compact string: ``a`` win, ``b`` loss, ``t`` tie."""
+    mapping = {"a": "a", "b": "b", "t": "tie"}
+    return [
+        Verdict(comparison_id=f"c{i}", winner=mapping[ch], reason="", swapped=False)  # type: ignore[arg-type]
+        for i, ch in enumerate(pattern)
+    ]
+
+
+# --- Position bias cancellation ---------------------------------------------------------------
+
+
+def test_presentation_order_is_stable_for_the_same_comparison_id() -> None:
+    # Two runs must ask the same question the same way round, or their results are not comparable.
+    assert presents_swapped("social:jazz-night-full") == presents_swapped("social:jazz-night-full")
+
+
+def test_presentation_order_varies_across_comparison_ids() -> None:
+    """Both orders must actually occur, otherwise the swap cancels nothing.
+
+    A hash that happened to land every real id on the same parity would leave the judge reading the
+    new output first every time — the exact bias this mechanism exists to remove.
+    """
+    orders = {presents_swapped(f"social:event-{i}") for i in range(40)}
+    assert orders == {True, False}
+
+
+def test_the_candidate_presented_first_follows_the_swap() -> None:
+    swapped_id = next(f"c{i}" for i in range(50) if presents_swapped(f"c{i}"))
+    straight_id = next(f"c{i}" for i in range(50) if not presents_swapped(f"c{i}"))
+
+    assert build_judge_prompt(RUBRIC, _comparison(straight_id)).index("AAA") < build_judge_prompt(
+        RUBRIC, _comparison(straight_id)
+    ).index("BBB")
+    assert build_judge_prompt(RUBRIC, _comparison(swapped_id)).index("BBB") < build_judge_prompt(
+        RUBRIC, _comparison(swapped_id)
+    ).index("AAA")
+
+
+@pytest.mark.parametrize("position", ["one", "two"])
+def test_a_verdict_is_mapped_back_out_of_presentation_order(position: str) -> None:
+    """The regression guard for the bug that would silently invert every result.
+
+    ``one``/``two`` are positions. If the swap were not undone, a swapped comparison would report
+    the baseline as the winner whenever the new output actually won — turning the gate into a
+    coin flip that still looked authoritative.
+    """
+    swapped_id = next(f"c{i}" for i in range(50) if presents_swapped(f"c{i}"))
+    straight_id = next(f"c{i}" for i in range(50) if not presents_swapped(f"c{i}"))
+    response = f'{{"winner": "{position}", "reason": "clearer"}}'
+
+    straight = parse_verdict(response, straight_id)
+    swapped = parse_verdict(response, swapped_id)
+
+    # The same raw answer must name opposite candidates, because it was asked in opposite orders.
+    assert straight.winner != swapped.winner
+    assert straight.winner == ("a" if position == "one" else "b")
+    assert swapped.winner == ("b" if position == "one" else "a")
+
+
+def test_a_tie_is_unaffected_by_presentation_order() -> None:
+    swapped_id = next(f"c{i}" for i in range(50) if presents_swapped(f"c{i}"))
+    assert parse_verdict('{"winner": "tie", "reason": "same"}', swapped_id).winner == "tie"
+
+
+# --- Verdict parsing --------------------------------------------------------------------------
+
+
+def test_a_fenced_json_response_is_parsed() -> None:
+    fenced = '```json\n{"winner": "one", "reason": "tighter hook"}\n```'
+    assert parse_verdict(fenced, "c0").reason == "tighter hook"
+
+
+def test_prose_around_the_json_is_tolerated() -> None:
+    noisy = 'Here is my assessment.\n{"winner": "two", "reason": "clearer CTA"}\nHope that helps.'
+    assert parse_verdict(noisy, "c0").reason == "clearer CTA"
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        "I prefer the first one.",  # no JSON at all
+        '{"winner": "candidate one", "reason": "x"}',  # unusable winner value
+        '{"reason": "x"}',  # winner missing
+    ],
+)
+def test_an_unusable_judge_response_raises_rather_than_guessing(response: str) -> None:
+    # Guessing would fabricate a verdict, and a fabricated verdict is worse than a failed run: it
+    # is indistinguishable from a real one in the report.
+    with pytest.raises(ValueError):
+        parse_verdict(response, "c0")
+
+
+# --- The regression rule (EV-10) ---------------------------------------------------------------
+
+
+def test_an_even_split_passes() -> None:
+    assert gate.evaluate_regression(_verdicts("ab" * 18)).passed
+
+
+def test_a_clear_regression_fails() -> None:
+    # 36 decided, sd 3.0, margin 6.0 — losing 30 of 36 is far outside noise.
+    result = gate.evaluate_regression(_verdicts("b" * 30 + "a" * 6))
+    assert not result.passed
+    assert result.losses == 30
+
+
+def test_the_margin_is_two_standard_deviations_of_a_fair_coin() -> None:
+    # 36 decided → sqrt(36)/2 = 3.0 → 2 sigma = 6.0. Pinned because the whole rule rests on it.
+    assert gate.allowed_margin(36) == pytest.approx(6.0)
+    assert gate.allowed_margin(0) == 0.0
+
+
+def test_the_regression_rule_is_exact_at_its_boundary() -> None:
+    """One comparison either side of the line, so the rule cannot drift by an off-by-one."""
+    # 36 decided → margin 6.0. 21 losses vs 15 wins is a difference of exactly 6: still noise.
+    assert gate.evaluate_regression(_verdicts("b" * 21 + "a" * 15)).passed
+    # 22 vs 14 is a difference of 8, over the margin.
+    assert not gate.evaluate_regression(_verdicts("b" * 22 + "a" * 14)).passed
+
+
+def test_ties_are_excluded_rather_than_split() -> None:
+    """Ties must not dilute the count, or a noisy judge could mask a real regression.
+
+    Three wins and no losses is a pass on its own; adding thirty ties must not change that, which
+    it would if each tie were scored as half a win and half a loss.
+    """
+    result = gate.evaluate_regression(_verdicts("aaa" + "t" * 30))
+    assert result.passed
+    assert result.decided == 3
+    assert result.ties == 30
+
+
+def test_the_losing_comparisons_are_named_so_a_failure_is_actionable() -> None:
+    verdicts = [
+        Verdict(comparison_id="social:long-title", winner="b", reason="filler", swapped=False),
+        Verdict(comparison_id="email:jazz", winner="a", reason="", swapped=False),
+    ]
+    result = gate.evaluate_regression(verdicts)
+    assert result.losing_comparisons == ("social:long-title",)
+    assert "social:long-title" in gate.report(result, verdicts, "EV-10")
+    assert "filler" in gate.report(result, verdicts, "EV-10")
+
+
+# --- The directional rule (EV-11) --------------------------------------------------------------
+
+
+def test_a_steer_that_lands_almost_always_passes() -> None:
+    assert gate.evaluate_directional(_verdicts("a" * 9 + "b")).passed
+
+
+def test_a_steer_that_lands_half_the_time_fails() -> None:
+    """The rule EV-11 needs and the regression rule cannot express.
+
+    An even split is a *pass* under the noise margin — correctly, for "did this get worse?". For
+    "does the steer work?" it is a broken feature, which is why this is a separate rule.
+    """
+    even = _verdicts("ab" * 5)
+    assert gate.evaluate_regression(even).passed
+    assert not gate.evaluate_directional(even).passed
+
+
+def test_the_directional_rule_is_exact_at_its_boundary() -> None:
+    assert gate.evaluate_directional(_verdicts("a" * 7 + "b" * 3)).passed  # exactly 70%
+    assert not gate.evaluate_directional(_verdicts("a" * 69 + "b" * 31)).passed  # 69%
+
+
+def test_a_run_that_decided_nothing_fails_rather_than_passing_vacuously() -> None:
+    # All ties means the steer was never shown to do anything; reporting that as success would be
+    # the harness lying by omission.
+    assert not gate.evaluate_directional(_verdicts("t" * 10)).passed
