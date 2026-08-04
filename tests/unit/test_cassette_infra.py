@@ -18,7 +18,7 @@ import pytest
 import conftest
 from conftest import CASSETTE_ROOT, KitCassetteProvider, cassettes_recorded
 from promokit.providers.cassette import RECORD_ENV
-from promokit.providers.llm import Completion
+from promokit.providers.llm import Completion, JSONSchema
 
 SOCIAL_API_TEST = Path(conftest.__file__).parent / "integration" / "test_social_api.py"
 
@@ -67,7 +67,9 @@ def test_social_api_skip_guard_is_the_shared_predicate() -> None:
 class _ScriptedProvider:
     """Stands in for the real provider on a recording pass — returns text, never a network call."""
 
-    async def complete(self, system: str, user: str) -> Completion:
+    async def complete(
+        self, system: str, user: str, schema: JSONSchema | None = None
+    ) -> Completion:
         return Completion(text="recorded", input_tokens=1, output_tokens=1)
 
 

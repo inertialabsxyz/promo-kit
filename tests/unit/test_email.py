@@ -21,7 +21,7 @@ from promokit.generators.email import (
     _parse_completion as parse_completion,
 )
 from promokit.providers import use_provider
-from promokit.providers.llm import Completion
+from promokit.providers.llm import Completion, JSONSchema
 from promokit.schemas import EmailAsset, EventIn, Options
 
 _TEMPLATE = (
@@ -48,7 +48,9 @@ class _JsonProvider:
     def __init__(self, text: str) -> None:
         self._text = text
 
-    async def complete(self, system: str, user: str) -> Completion:
+    async def complete(
+        self, system: str, user: str, schema: JSONSchema | None = None
+    ) -> Completion:
         return Completion(text=self._text, input_tokens=0, output_tokens=0)
 
 

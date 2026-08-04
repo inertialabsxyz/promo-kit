@@ -23,7 +23,7 @@ from promokit.generators.social import (
     parse_variants,
 )
 from promokit.providers.context import use_provider
-from promokit.providers.llm import Completion
+from promokit.providers.llm import Completion, JSONSchema
 from promokit.schemas import EventIn, Options
 
 # --- EV-2: per-platform length + hashtag enforcement ---------------------------------------
@@ -162,7 +162,9 @@ class _FixedProvider:
     def __init__(self, text: str) -> None:
         self._text = text
 
-    async def complete(self, system: str, user: str) -> Completion:
+    async def complete(
+        self, system: str, user: str, schema: JSONSchema | None = None
+    ) -> Completion:
         return Completion(text=self._text, input_tokens=0, output_tokens=0)
 
 
@@ -211,7 +213,9 @@ class _SlowRecordingProvider:
         self._delay = delay
         self.starts: list[float] = []
 
-    async def complete(self, system: str, user: str) -> Completion:
+    async def complete(
+        self, system: str, user: str, schema: JSONSchema | None = None
+    ) -> Completion:
         self.starts.append(time.perf_counter())
         await asyncio.sleep(self._delay)
         return Completion(text=self._text, input_tokens=0, output_tokens=0)
@@ -259,7 +263,9 @@ async def test_generate_propagates_platform_failure_for_failsoft() -> None:
     from promokit.generators.social import SocialGenerator
 
     class _BadJsonProvider:
-        async def complete(self, system: str, user: str) -> Completion:
+        async def complete(
+            self, system: str, user: str, schema: JSONSchema | None = None
+        ) -> Completion:
             return Completion(text="not json at all", input_tokens=0, output_tokens=0)
 
     with use_provider(_BadJsonProvider()):

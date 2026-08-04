@@ -27,7 +27,7 @@ from promokit.app import create_app, get_provider
 from promokit.config import Settings, get_settings
 from promokit.providers import CassetteLLMProvider, StubLLMProvider
 from promokit.providers.cassette import record_enabled
-from promokit.providers.llm import Completion, LLMProvider
+from promokit.providers.llm import Completion, JSONSchema, LLMProvider
 
 TEST_API_KEY = "test-key"
 GOLDEN_PATH = Path(__file__).parent / "eval" / "golden" / "events.json"
@@ -82,7 +82,9 @@ class KitCassetteProvider:
             if path.is_dir()
         ]
 
-    async def complete(self, system: str, user: str) -> Completion:
+    async def complete(
+        self, system: str, user: str, schema: JSONSchema | None = None
+    ) -> Completion:
         if record_enabled():
             return await self._recorder_for(system).complete(system, user)
         for provider in self._providers:

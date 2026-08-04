@@ -16,9 +16,18 @@ from pathlib import Path
 from promokit.brandvoice import resolve_brand_voice
 from promokit.config import get_settings
 from promokit.providers import get_provider
+from promokit.providers.llm import JSONSchema
 from promokit.schemas import EmailAsset, EventIn, Options
 
 _TEMPLATE_NAME = "default.html"
+
+# Enforced by the API, not merely asked for in the prompt — see ``social.VARIANTS_SCHEMA``.
+DRAFT_SCHEMA: JSONSchema = {
+    "type": "object",
+    "properties": {"subject": {"type": "string"}, "bodyHtml": {"type": "string"}},
+    "required": ["subject", "bodyHtml"],
+    "additionalProperties": False,
+}
 
 _UNSUBSCRIBE_PLACEHOLDER = "{{unsubscribe}}"
 
@@ -120,7 +129,7 @@ class EmailGenerator:
         provider = get_provider()
         brand_voice = await resolve_brand_voice(options.brandVoiceExamples)
         user = build_email_prompt(event, brand_voice, hint)
-        completion = await provider.complete(_SYSTEM_PROMPT, user)
+        completion = await provider.complete(_SYSTEM_PROMPT, user, DRAFT_SCHEMA)
         subject, body = _parse_completion(completion.text)
         body_html = render_email(
             template=_load_template(), subject=subject, title=event.title, body=body
