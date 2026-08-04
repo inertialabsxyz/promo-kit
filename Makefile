@@ -44,11 +44,15 @@ test-eval:
 test-quality:
 	PROMOKIT_QUALITY=1 uv run pytest tests/quality -s
 
-# Record a new accepted baseline for `test-quality` to compare against. ALSO LIVE AND BILLED.
-# Run only after a change has been reviewed and accepted — regenerating it from the code under
-# test makes the gate compare a thing to itself and pass vacuously.
+# Capture the accepted baseline for `test-quality` to compare against. FREE AND OFFLINE — it
+# replays the committed Layer 1 cassettes, which already record the accepted prompts' output.
+# Capture it BEFORE re-recording cassettes for a prompt change: once they hold the new output,
+# replay yields the thing under test and the gate compares it to itself. `--live` regenerates
+# against the real provider instead (billed; only needed if cassettes are stale).
+# Run as a module so `tests/` is on the path and the root conftest resolves (running the file
+# directly puts tests/quality/ first, which shadows it with the Layer 2 conftest).
 eval-baseline:
-	uv run python tests/quality/make_baseline.py $(EVENTS)
+	PYTHONPATH=src:tests uv run python -m quality.make_baseline $(EVENTS)
 
 fix:
 	uv run ruff format .

@@ -1,13 +1,25 @@
-"""Generate the committed Layer 2 baseline (requirements §12).
+"""Capture the committed Layer 2 baseline (requirements §12).
 
-**Live and billed.** One full generation of the judged assets for every golden event — roughly
-three provider calls per event. Run it deliberately, via ``make eval-baseline``.
+**Free and offline by default.** The baseline is the judged assets for every golden event under
+the *currently accepted* prompts — and the repo already holds a recording of exactly that: the
+Layer 1 cassettes. So this replays them rather than paying to regenerate what is already committed.
+Replay is deterministic, so the baseline is a reproducible function of committed state, and anyone
+can rebuild it from a checkout with no key.
 
-Run this when a change has been *reviewed and accepted*, to record the new accepted state. Never
-run it while trying to evaluate a change: regenerating the baseline from the code under test makes
-the comparison compare a thing to itself and the gate passes vacuously.
+**Capture the baseline BEFORE re-recording cassettes.** That ordering is the whole correctness
+condition. A prompt change misses every cassette (the key is a hash of the prompt), so the change
+forces a re-record — and once the cassettes hold the *new* output, replaying them yields the new
+output, not the old. Re-record first and the baseline becomes the thing under test, so the gate
+compares it to itself and passes vacuously. Sequence: capture baseline → change prompt →
+re-record → judge.
 
-    uv run python tests/quality/make_baseline.py [event-id ...]
+    make eval-baseline                 # all golden events
+    make eval-baseline EVENTS=jazz-night-full
+    make eval-baseline EVENTS=--live   # regenerate live instead of replaying
+
+``--live`` regenerates against the real provider instead of the cassettes. **Billed.** Only needed
+if the cassettes are stale relative to the prompts — which on a green ``main`` they never are,
+since a stale cassette fails ``make test-eval``.
 """
 
 from __future__ import annotations
@@ -16,14 +28,26 @@ import asyncio
 import sys
 from pathlib import Path
 
+from conftest import CASSETTE_ROOT, KitCassetteProvider
 from promokit.config import Settings
+from promokit.providers.llm import LLMProvider
 from quality.baseline import JUDGED_ASSETS, BaselineEntry, save
 from quality.generate import current_prompt_fingerprint, generate_many, live_provider, load_golden
 
 GOLDEN_PATH = Path(__file__).resolve().parents[1] / "eval" / "golden" / "events.json"
 
 
-async def main(only: list[str]) -> int:
+def replay_provider(settings: Settings) -> LLMProvider:
+    """The committed cassettes, as a provider. Never touches the network."""
+    return KitCassetteProvider(
+        root=CASSETTE_ROOT, model=settings.model, temperature=settings.temperature
+    )
+
+
+async def main(argv: list[str]) -> int:
+    live = "--live" in argv
+    only = [arg for arg in argv if not arg.startswith("--")]
+
     records = load_golden(GOLDEN_PATH)
     if only:
         records = [r for r in records if r["id"] in set(only)]
@@ -33,14 +57,15 @@ async def main(only: list[str]) -> int:
 
     settings = Settings()
     fingerprint = current_prompt_fingerprint()
+    source = "the live provider (BILLED)" if live else "committed cassettes (offline, free)"
     print(
-        f"Generating baseline for {len(records)} event(s) "
-        f"with model={settings.model} prompts={fingerprint}\n"
-        "This makes live, billed provider calls.",
+        f"Capturing baseline for {len(records)} event(s) from {source}\n"
+        f"  model={settings.model} prompts={fingerprint}",
         file=sys.stderr,
     )
 
-    generated = await generate_many(records, live_provider(settings))
+    provider = live_provider(settings) if live else replay_provider(settings)
+    generated = await generate_many(records, provider)
 
     for event_id in sorted(generated):
         entry = BaselineEntry(

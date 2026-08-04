@@ -109,12 +109,22 @@ Run `make test-quality` **before shipping any change to a prompt, a generator's 
 or the pinned model.** That is the trigger requirements §12 records for this layer. It is not in
 `make check` or `make test-eval`, and it is not in CI.
 
-**It cannot run offline, and that is structural.** A cassette key is
-`SHA-256(model, temperature, system, user)`, so a prompt change misses every cassette — and the
-judge's job is to read output that no cassette contains. Layer 2 is therefore live and billed, in
-the same category as the container smoke test. Two guards keep that deliberate: it lives outside
-`tests/eval/` so `make test-eval` cannot reach it, and every test skips unless
-`PROMOKIT_QUALITY=1` is set, which only `make test-quality` does.
+**The judging is billed; the generation mostly isn't.** Keep them separate — conflating them costs
+money for nothing:
+
+- **The baseline is free.** It is the judged assets under the *accepted* prompts, which the Layer 1
+  cassettes already record. `make eval-baseline` replays them — no key, byte-reproducible.
+- **Candidates are usually free.** A prompt change misses every cassette, forcing a re-record for
+  Layer 1 anyway; that record pass is the live generation, and replay gets the output for free.
+- **The judge call is irreducibly live** — it reads a pair no cassette contains.
+
+Two guards keep the billed part deliberate: it lives outside `tests/eval/` so `make test-eval`
+cannot reach it, and every test skips unless `PROMOKIT_QUALITY=1`, which only `make test-quality`
+sets.
+
+**Capture the baseline *before* re-recording cassettes.** A re-record replaces the accepted output
+with the output under test, so a baseline captured after it compares the change to itself and
+passes vacuously. Sequence: capture baseline → change prompt → re-record → judge.
 
 Design rules for anything added to this layer:
 
