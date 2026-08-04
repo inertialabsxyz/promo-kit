@@ -461,12 +461,18 @@ the **trigger** that flips it into scope.
 - **Prometheus / metrics endpoint.** Structured logs plus one alert (blocker 5) is the honest
   minimum for a single-host pilot; a metrics stack is the next increment, not the first.
   *Trigger:* more than one host, or a latency/cost trend that logs can't answer.
-- **Layer 2 quality evals — EV-9 brand-voice fit, EV-10 copy quality, EV-11 regeneration steering**
-  ([requirements §12](promo-kit-requirements.md#12-evaluation)). These are rubric-based
-  LLM-as-judge and gate *prompt/model changes*, not deployment. Layer 1 (all eight EVs, green)
-  covers the contract and the D2 fact-grounding trust guarantee, which is what a live deployment
-  actually rests on. *Trigger:* the first prompt or model change after go-live — at that point
-  EV-9…EV-11 must exist, or the change ships blind.
+- **Layer 2 quality evals — EV-9 brand-voice fit** ([requirements
+  §12](promo-kit-requirements.md#12-evaluation)). **The trigger fired and was acted on:** the first
+  candidate prompt change after the hardening run (shortening social's Instagram brief, or
+  splitting its per-cadence calls, to cut the ~24s social latency) is exactly the change §12 says
+  must not ship blind. **EV-10 and EV-11 are now implemented** in `tests/quality/` — pairwise
+  LLM-as-judge, `make test-quality`, billed by necessity: the judge reads a (baseline, candidate)
+  pair no cassette contains, so that call cannot be replayed. Everything either side of it is
+  offline — `make eval-baseline` replays the committed cassettes for free. **EV-9 remains
+  deferred**, and not for engineering reasons: it scores output against the host's supplied example
+  posts and the golden set has none — see the brand-voice corpus item under Adoption-stage.
+  *Trigger:* the centre supplies its best posts; at that point EV-9 is a rubric away, the harness
+  already exists.
 - **Layer 3 production metrics — EV-12 minor-edit publish rate, EV-13 regeneration rate.** These
   require the *host* to report edit distance and regeneration counts back; promo-kit cannot observe
   them, being stateless. *Trigger:* the host's edit UI ships — EV-12 is §11's best proxy for real
@@ -485,7 +491,9 @@ the **trigger** that flips it into scope.
 - **Brand-voice corpus.** D3 puts brand voice in few-shot examples supplied per request, and FR-8's
   link-fetching path exists — but no one has yet chosen the centre's best posts. Until real examples
   are wired into the host's calls, output is generically on-brand at best. Cheapest quality win
-  available, and it needs the centre's judgement, not engineering.
+  available, and it needs the centre's judgement, not engineering. It now also **blocks EV-9**: the
+  Layer 2 harness exists and EV-9 is a rubric away, but brand-voice fit cannot be scored against
+  examples nobody has chosen. Scoring it against invented ones would measure fit to fiction.
 - **Poster theming.** Templates expose colours/fonts/logo as CSS variables (D4) and ship with a
   neutral default. The centre has no existing brand template (§10 resolved Q5), so this is a design
   conversation to have once posters are landing in front of them.
@@ -494,5 +502,8 @@ the **trigger** that flips it into scope.
   staff cannot conveniently edit still cost hours. Worth confirming the host's plan for it before
   counting the integration as done.
 - **`PROMOKIT_LANDING_POLISH`.** Off by default; the deterministic landing path always works and
-  the polish degrades back to it. Turn it on deliberately, after Layer 2 evals exist to show it
-  actually improves the copy.
+  the polish degrades back to it. Turn it on deliberately, after a Layer 2 eval shows it actually
+  improves the copy. Layer 2 now exists but does **not** cover this: EV-10 judges only the
+  LLM-authored social and email assets, and landing is deterministic assembly unless this flag is
+  set, so there is nothing for a rubric to compare until it is. Judging the polished landing body
+  against the deterministic one is the eval this bullet is waiting on.

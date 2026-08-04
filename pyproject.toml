@@ -42,4 +42,6 @@ strict = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+# `tests` is on the path so the Layer 2 quality harness imports as `quality.*` from both its own
+# live evals and its offline unit tests, without depending on pytest's per-file rootdir insertion.
+pythonpath = ["src", "tests"]

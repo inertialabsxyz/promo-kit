@@ -21,6 +21,7 @@ import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from promokit import browser
 from promokit.app import create_app, get_provider
@@ -123,7 +124,7 @@ def cassettes_recorded() -> bool:
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings(api_key=TEST_API_KEY, provider="stub")
+    return Settings(api_key=SecretStr(TEST_API_KEY), provider="stub")
 
 
 @pytest.fixture
@@ -163,7 +164,8 @@ def auth_headers() -> dict[str, str]:
 @pytest.fixture(scope="session")
 def golden_events() -> list[dict[str, Any]]:
     """The frozen golden set (requirements §12) as a list of ``{id, event}`` records."""
-    return json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
+    records: list[dict[str, Any]] = json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
+    return records
 
 
 @pytest.fixture
