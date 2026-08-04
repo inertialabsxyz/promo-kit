@@ -13,7 +13,14 @@ import math
 import pytest
 
 from quality import gate
-from quality.judge import Comparison, Verdict, build_judge_prompt, parse_verdict, presents_swapped
+from quality.judge import (
+    Comparison,
+    Verdict,
+    build_judge_prompt,
+    opposite_order_id,
+    parse_verdict,
+    presents_swapped,
+)
 
 RUBRIC = "Judge which is better."
 
@@ -80,6 +87,26 @@ def test_a_verdict_is_mapped_back_out_of_presentation_order(position: str) -> No
     assert straight.winner != swapped.winner
     assert straight.winner == ("a" if position == "one" else "b")
     assert swapped.winner == ("b" if position == "one" else "a")
+
+
+def test_a_derived_id_is_always_presented_the_other_way_round() -> None:
+    """The calibration control's positive case depends on this holding for *every* id.
+
+    Naming the reverse case independently ("positive-rev:x") leaves its order to a second hash, and
+    two hashes agree half the time — on a small sample that can show the real copy first in every
+    comparison, which a judge with pure first-position bias passes without reading anything.
+    """
+    for i in range(200):
+        cid = f"positive:event-{i}"
+        assert presents_swapped(opposite_order_id(cid)) != presents_swapped(cid)
+
+
+def test_a_derived_id_is_stable_across_calls() -> None:
+    # It seeds presentation order, so a derived id that moved between runs would make two
+    # calibration runs incomparable for the same reason a moving comparison id would.
+    assert opposite_order_id("positive:jazz-night-full") == opposite_order_id(
+        "positive:jazz-night-full"
+    )
 
 
 def test_a_tie_is_unaffected_by_presentation_order() -> None:

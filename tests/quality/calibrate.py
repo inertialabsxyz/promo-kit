@@ -30,7 +30,7 @@ import asyncio
 import sys
 
 from quality import baseline
-from quality.judge import Comparison, Judge, LLMJudge, Verdict
+from quality.judge import Comparison, Judge, LLMJudge, Verdict, opposite_order_id
 from quality.rubrics import COPY_QUALITY
 
 DEFAULT_SAMPLE = 4
@@ -59,8 +59,9 @@ async def run(judge: Judge, sample: int) -> int:
         return 1
 
     null_cases: list[Comparison] = []
-    # Which slot holds the real copy, per positive-control comparison id.
-    positive_cases: list[tuple[Comparison, str]] = []
+    # The real copy is always candidate **a** here; the two ids differ only in which position the
+    # judge sees it in.
+    positive_cases: list[Comparison] = []
 
     for event_id in event_ids:
         entry = baseline.load(event_id)
@@ -72,19 +73,16 @@ async def run(judge: Judge, sample: int) -> int:
         null_cases.append(
             Comparison(f"null:{event_id}", context, candidate_a=social, candidate_b=social)
         )
-        # Each positive case runs both ways round. Presentation order is a hash of the id, so on a
-        # small sample it can land the real copy first every time — and then a judge with pure
-        # first-position bias scores a perfect run without reading anything. Pairing each case with
-        # its reverse guarantees the real copy is presented second somewhere, whatever the hash
-        # does, which is the only way this control actually tests judgement.
-        positive_cases.append(
-            (Comparison(f"positive:{event_id}", context, social, filler), "a"),
-        )
-        positive_cases.append(
-            (Comparison(f"positive-rev:{event_id}", context, filler, social), "b"),
-        )
+        # Each positive case runs both ways round. Presentation order is a hash of the id, so a
+        # single case can land the real copy first — and then a judge with pure first-position bias
+        # scores it without reading anything. `opposite_order_id` derives the second id from the
+        # first, so the real copy is shown first once and second once for every event, whatever the
+        # hash does. That is what makes this control test judgement rather than order.
+        first_id = f"positive:{event_id}"
+        positive_cases.append(Comparison(first_id, context, social, filler))
+        positive_cases.append(Comparison(opposite_order_id(first_id), context, social, filler))
 
-    comparisons = null_cases + [c for c, _ in positive_cases]
+    comparisons = null_cases + positive_cases
     verdicts: list[Verdict] = list(
         await asyncio.gather(*(judge.compare(COPY_QUALITY, c) for c in comparisons))
     )
@@ -92,28 +90,33 @@ async def run(judge: Judge, sample: int) -> int:
 
     nulls = [by_id[c.id] for c in null_cases]
     null_ok = sum(v.winner == "tie" for v in nulls)
-    positive_ok = sum(by_id[c.id].winner == real_slot for c, real_slot in positive_cases)
+    positives = [by_id[c.id] for c in positive_cases]
+    positive_ok = sum(v.winner == "a" for v in positives)
 
     print(f"\n## Judge calibration ({len(event_ids)} events)\n")
 
     # A tie is the only correct answer on identical text: a judge that invents a preference here
-    # manufactures wins and losses from nothing.
+    # manufactures wins and losses from nothing. The reason is printed because the point of this
+    # run is a human reading it (§12's "human spot-checks") — an invented preference is only
+    # recognisable as one from what the judge claims to have seen.
     print(f"Null control     — tie on identical text:   {null_ok}/{len(nulls)}")
     for v in nulls:
-        print(f"  {'ok ' if v.winner == 'tie' else '!! '}{v.comparison_id}: {v.winner}")
+        print(
+            f"  {'ok ' if v.winner == 'tie' else '!! '}{v.comparison_id}: {v.winner} — {v.reason}"
+        )
 
-    # The real copy must win from either slot. A tie here is a judge that cannot see the rubric's
-    # own named faults, and would wave a genuine regression through.
+    # The real copy must win from either position. A tie here is a judge that cannot see the
+    # rubric's own named faults, and would wave a genuine regression through.
     print(f"\nPositive control — real copy beats filler:  {positive_ok}/{len(positive_cases)}")
-    for comparison, real_slot in positive_cases:
-        v = by_id[comparison.id]
-        shown = "second" if (real_slot == "a") == v.swapped else "first"
-        ok = v.winner == real_slot
-        print(f"  {'ok ' if ok else '!! '}{v.comparison_id}: real copy shown {shown} -> {v.winner}")
+    for v in positives:
+        shown = "second" if v.swapped else "first"
+        ok = v.winner == "a"
+        print(
+            f"  {'ok ' if ok else '!! '}{v.comparison_id}: real copy shown {shown} "
+            f"-> {v.winner} — {v.reason}"
+        )
 
-    shown_second = sum(
-        ((real_slot == "a") == by_id[c.id].swapped) for c, real_slot in positive_cases
-    )
+    shown_second = sum(v.swapped for v in positives)
     print(
         f"\n  (real copy presented second in {shown_second}/{len(positive_cases)} — "
         "a control where it is always first cannot distinguish judgement from position bias)"

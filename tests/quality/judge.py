@@ -20,6 +20,7 @@ the pass/fail. That keeps the LLM as content and the control flow deterministic.
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -76,6 +77,24 @@ def presents_swapped(comparison_id: str) -> bool:
     """
     digest = hashlib.sha256(comparison_id.encode("utf-8")).digest()
     return digest[0] % 2 == 1
+
+
+def opposite_order_id(comparison_id: str) -> str:
+    """An id guaranteed to be presented in the opposite order to ``comparison_id``.
+
+    Presentation order is a hash, which is right for a judging run — it cancels position bias over
+    a set without anyone choosing. It is wrong for a *control* that has to show the same text in
+    both positions: two independently named comparisons agree on order half the time, so a control
+    built from a pair of names can land its subject first in both, and then a judge with pure
+    first-position bias scores a perfect run. Deriving the second id from the first makes the
+    coverage a fact rather than a coin flip.
+    """
+    target = not presents_swapped(comparison_id)
+    for suffix in itertools.count(1):
+        candidate = f"{comparison_id}~{suffix}"
+        if presents_swapped(candidate) == target:
+            return candidate
+    raise AssertionError("unreachable: half of all ids have the required order")
 
 
 def build_judge_prompt(rubric: str, comparison: Comparison) -> str:
