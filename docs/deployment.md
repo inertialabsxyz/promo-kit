@@ -32,16 +32,23 @@ caveat in [Rate limiting](#rate-limiting) below.
   UV_PROJECT_ENVIRONMENT=/tmp/promokit-venv312 uv run --python 3.12 --extra dev \
     pytest tests/unit tests/integration
   ```
+
+  CI now does this for you: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) pins
+  `UV_PYTHON: "3.12"`, asserts the interpreter before running anything, and builds and serves this
+  image on every change.
 - **Dependencies come from `uv.lock`** via `uv sync --frozen`, so an image built today and one
   built next month resolve to the same versions.
 - **It runs as `pwuser`**, the base image's unprivileged account. Chromium under root in a
   container is a needless privilege. `/app` is read-only to the service; it writes nothing outside
   `/tmp`.
-- **`templates/` ships in the image** at `/app/templates`, and `PROMOKIT_POSTER_TEMPLATE_DIR` is
-  set to `/app/templates/poster`. This matters: `poster._template_dir()` falls back to a
-  *repo-layout* path (`<package>/../../../templates/poster`) that does not exist for the
-  site-packages install the image performs, so without the explicit setting the fallback would
-  silently yield an empty template set. See [Verifying a build](#verifying-a-build).
+- **`templates/` ships in the image** at `/app/templates`, with `PROMOKIT_POSTER_TEMPLATE_DIR` and
+  `PROMOKIT_EMAIL_TEMPLATE_DIR` set to `/app/templates/poster` and `/app/templates/email`. This
+  matters: both generators' `_template_dir()` fall back to a *repo-layout* path
+  (`<package>/../../../templates/...`) that does not exist for the site-packages install the image
+  performs, so without the explicit settings the poster yields an empty template set and the email
+  slot fails soft on every request. Email was exactly that bug, and only the live smoke test found
+  it — the offline suite runs from a checkout, where the fallback resolves. See
+  [Verifying a build](#verifying-a-build).
 - **No secret is baked in.** `.env` is gitignored, untracked, and excluded by `.dockerignore`
   along with `tests/`, `docs/`, `.git/`, `.venv/`, `prompts/` and the tool caches. See
   [Secrets](#secrets).
@@ -72,6 +79,11 @@ docker exec promo-kit python -c \
   "from promokit.generators.poster import available_templates; print(available_templates())"
 # → a non-empty set — the template path resolves in the image, not via the repo fallback
 
+docker exec promo-kit python -c \
+  "from promokit.generators.email import _load_template; print(len(_load_template()))"
+# → a non-zero length. Check both: email shipped with only the repo fallback and failed soft on
+#   every request in the image, and no offline test could see it. CI now asserts both on each build.
+
 docker exec promo-kit id -u
 # → non-zero: not running as root
 
@@ -79,10 +91,56 @@ docker inspect --format '{{.State.Health.Status}}' promo-kit
 # → healthy
 ```
 
-**Still requires a live key** (blocker 1's final item, and blocker 8's route audit): `POST
-/promokit` over HTTPS with a real key returning four `status:"ok"` slots whose poster `data:` URL
-decodes to a 1080×1350 PNG. That assertion also depends on the social concurrency fix, so it is
-signed off during integration, not here.
+### The live-key smoke test — run this by hand
+
+This is the **one** check in the whole checklist that cannot be automated: it makes real, billed
+provider calls, so it is deliberately not in CI and not in any test. Everything it exercises that
+does *not* need the key — routing, fan-out, contract shape, three cadences per platform, a poster
+that decodes to 1080×1350 — is already asserted offline over replayed cassettes by
+`tests/integration/test_production_contract.py`. What remains is proving it against the live model,
+through the container, over TLS.
+
+Run it once against the deployed instance, after TLS is terminated in front of it:
+
+```bash
+export PROMOKIT_API_KEY=...            # the deployed key
+curl -sS -o /tmp/kit.json -w 'HTTP %{http_code}  bytes: %{size_download}\n' \
+  -X POST https://<host>/promokit \
+  -H "Authorization: Bearer $PROMOKIT_API_KEY" -H 'Content-Type: application/json' \
+  -d '{
+    "event": {
+      "title": "Jazz Night at the Old Mill",
+      "description": "An intimate evening of live jazz featuring the Riverside Quartet.",
+      "eventDate": "2026-08-01T19:00:00+01:00",
+      "venue": "The Old Mill, Riverside Hall",
+      "price": "£15"
+    }
+  }'
+
+python3 - <<'PY'
+import base64, json, struct
+kit = json.load(open("/tmp/kit.json"))
+assets = kit["assets"]
+print({name: slot["status"] for name, slot in assets.items()})
+png = base64.b64decode(assets["poster"]["imageUrl"].split(",", 1)[1])
+assert png[:8] == b"\x89PNG\r\n\x1a\n", "poster is not a PNG"
+print("poster:", struct.unpack(">II", png[16:24]), len(png), "bytes")
+print("social:", sorted((v["platform"], v["variant"]) for v in assets["social"]["variants"]))
+PY
+```
+
+**Pass condition**, all of:
+
+1. `HTTP 200`.
+2. All four slots print `ok` — `{'social': 'ok', 'poster': 'ok', 'landing': 'ok', 'email': 'ok'}`.
+   A `social` slot reading `error` is the blocker-2 latency failure returning; check the per-asset
+   log line for `timeout` before assuming a provider fault.
+3. The poster line prints `(1080, 1350)`.
+4. `social` prints six entries — three cadences for each of `instagram` and `x`.
+5. Record the `bytes:` figure and check it against [Response size](#response-size--check-the-limit-in-the-other-direction) below.
+
+Also confirm, as blocker 8's route audit: the same request without the `Authorization` header
+returns `401`, and `GET /health` returns `{"status":"ok"}` without one.
 
 ---
 
@@ -100,10 +158,13 @@ is *deployment-specific* about them.
 | `PROMOKIT_API_KEY` | Must be set. Auth **fails closed**: with no key configured every request is rejected `401`, so an unset value is a dead service, not an open one. |
 | `PROMOKIT_ANTHROPIC_API_KEY` | Provider key, server-side only. `SecretStr`, never echoed in a response or a log line (NFR-6). |
 | `PROMOKIT_POSTER_TEMPLATE_DIR` | Set to `/app/templates/poster` **in the image**. Only override it if mounting your own templates. |
+| `PROMOKIT_EMAIL_TEMPLATE_DIR` | Set to `/app/templates/email` **in the image**. Same reason; override only to mount your own wrapper. |
 | `PROMOKIT_ASSET_TIMEOUT_SECONDS` | The per-asset budget the proxy timeout must sit above — see [Proxy](#proxy-tls-timeouts-and-body-limits). |
 | `PROMOKIT_RATE_LIMIT_PER_MINUTE` | Per key, per instance — see [Rate limiting](#rate-limiting). |
 | `PROMOKIT_MAX_CONCURRENT_RENDERS` | The multiplier on the memory limit — see [Memory](#memory-and-sizing). |
+| `PROMOKIT_POSTER_IMAGE_MAX_BYTES` | Byte cap on the hero image the renderer fetches. Raise it only if the host's own images legitimately exceed it; an over-cap image is dropped, so the symptom is a poster with no hero, not a failure. |
 | `PROMOKIT_LOG_JSON` | Leave `true` in production; structured lines are what the log stack parses. |
+| `PROMOKIT_LOG_LEVEL` | `INFO` emits one request line and one line per asset. Below `INFO` you lose the per-asset outcomes blocker 5's alerting reads. |
 | `PROMOKIT_RECORD` | **Never set it.** A recording pass makes live, billed provider calls. |
 
 ---
@@ -203,10 +264,24 @@ too-long field into a structured `400`, never a `500` (EV-6, FR-10).
 Every kit inlines the rendered poster as a base64 `data:` URL: a 1080×1350 PNG in the JSON of
 every `POST /promokit` response, and that one field is essentially the whole payload.
 
-Measured locally against the stub provider (minimal event, unreachable placeholder image, so this
-is a **floor**): a `POST /promokit` response was **498KB**, of which the poster `imageUrl` field
-was 497KB. A real event image painted into the poster makes it larger, and text length barely
-moves it.
+Measured **against the built image** with `PROMOKIT_PROVIDER=stub` (minimal event, no hero image,
+so this is a **floor**): a `POST /promokit` response was **511,360 bytes (~500KB)**, of which the
+poster `imageUrl` field was 510,746 characters — the underlying PNG is 383,043 bytes at 1080×1350.
+A real event image painted into the poster makes it larger, and text length barely moves it.
+
+Reproduce the floor without a provider key:
+
+```bash
+docker run --rm -d --name promo-kit-stub --ipc=host -p 8000:8000 \
+  -e PROMOKIT_API_KEY=smoke-key -e PROMOKIT_PROVIDER=stub promo-kit:local
+curl -sS -o /tmp/kit.json -w 'bytes: %{size_download}\n' -X POST localhost:8000/promokit \
+  -H 'Authorization: Bearer smoke-key' -H 'Content-Type: application/json' \
+  -d '{"event":{"title":"Jazz Night","description":"Live jazz all evening."}}'
+docker stop promo-kit-stub
+```
+
+The stub provider returns fixed non-JSON text, so `social` and `email` come back `status:"error"`
+in that run — expected, and exactly why the four-`ok` assertion needs a live key.
 
 **Measure one real response against your own deployment and confirm no proxy response-body limit
 sits below it:**

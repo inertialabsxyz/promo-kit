@@ -131,9 +131,11 @@ Response: the single regenerated asset object (same shape as its slot above).
 
 ### Errors
 
-- `400` — validation error (missing/invalid required fields), structured `{ error, details }`.
+- `400` — validation error (missing/invalid required fields, or a value over one of the input bounds in §10), structured `{ error, details }`.
 - `401` — missing/invalid API key.
-- `502` — upstream provider failure that prevents any generation (rare; per-asset failures are surfaced as `200` with `status:"error"`).
+- `429` — over the per-key rate limit (`Settings.rate_limit_per_minute`), with a `Retry-After` header.
+
+There is **no `502`**: a provider failure — including a total outage — is a `200` with `status:"error"` on the affected slots. See §11, which settles that contract.
 
 ### Auth
 

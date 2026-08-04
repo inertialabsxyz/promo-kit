@@ -13,8 +13,9 @@ service returns base64/data and lets the host store it), so promo-kit stays stat
 Rendering runs on the process-wide browser in `promokit.browser` — a render costs a page, not a
 Chromium cold start, and `render_slot` caps how many run at once (checklist blocker 3). The
 host-supplied ``imageUrl`` is untrusted: it is checked against the same scheme/address policy
-`brandvoice` applies to brand-voice links before the page is allowed to fetch it, and the render
-waits for it under a bounded timeout, so the screenshot is never taken before the image paints.
+`brandvoice` applies to brand-voice links before the page is allowed to fetch it, held to
+``poster_image_max_bytes`` when it comes back, and the render waits for it under a bounded
+timeout, so the screenshot is never taken before the image paints.
 """
 
 from __future__ import annotations
@@ -27,7 +28,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urljoin
 
+from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Page, Route
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
@@ -46,6 +49,9 @@ POSTER_HEIGHT = 1350
 
 DEFAULT_TEMPLATE_ID = "default"
 _TITLE_MIN_FONT = 24  # floor for the auto-fit shrink so long titles still fit their region
+# Matches `brandvoice._MAX_REDIRECTS`: enough for the usual http->https / bare->www hops without
+# becoming a redirect treadmill inside the render's own budget.
+_MAX_IMAGE_REDIRECTS = 3
 
 
 @dataclass(frozen=True)
@@ -194,18 +200,39 @@ async def _is_allowed_image_url(url: str, settings: Settings) -> bool:
 
 
 def _request_guard(settings: Settings) -> Callable[[Route], Awaitable[None]]:
-    """A route handler re-applying the address policy to every request the page makes.
+    """A route handler bounding every request the page makes, on address *and* size.
 
     The vetted ``imageUrl`` is the only request the poster document issues, but a vetted URL can
     still redirect inward, and the browser would follow it. `brandvoice` re-checks every redirect
-    hop for exactly this reason; so does this.
+    hop for exactly this reason; so does this — which is why the hops are walked here rather than
+    handed to the browser, since `continue_` would follow them unchecked.
+
+    The body is then held to ``poster_image_max_bytes``. Without it the hero image is the one
+    caller-supplied fetch in the service with no size bound at all: `brand_voice_max_bytes` caps
+    the link fetcher, and a request body limit belongs at the proxy, but nothing bounded what the
+    renderer would pull down. An oversized or unreachable image is dropped, not fatal — the
+    template renders on its own gradient hero (FR-9).
     """
 
     async def guard(route: Route) -> None:
-        if await _is_allowed_image_url(route.request.url, settings):
-            await route.continue_()
-        else:
-            await route.abort()
+        url = route.request.url
+        for _ in range(_MAX_IMAGE_REDIRECTS + 1):
+            if not await _is_allowed_image_url(url, settings):
+                break
+            try:
+                response = await route.fetch(url=url, max_redirects=0)
+            except PlaywrightError:
+                break
+            location = response.headers.get("location")
+            if 300 <= response.status < 400 and location:
+                url = urljoin(url, location)
+                continue
+            body = await response.body()
+            if len(body) > settings.poster_image_max_bytes:
+                break
+            await route.fulfill(response=response, body=body)
+            return
+        await route.abort()
 
     return guard
 

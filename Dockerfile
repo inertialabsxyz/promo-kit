@@ -36,10 +36,11 @@ RUN uv sync --frozen --no-editable
 # this must run as root because that path is root-owned — hence before the USER switch below.
 RUN playwright install chromium
 
-# `_template_dir()` falls back to a repo-layout path (`<pkg>/../../../templates/poster`) that does
-# not exist for the site-packages install above, so the configured path is set explicitly here
-# (checklist blocker 1). It is absolute, so it resolves regardless of the working directory.
-ENV PROMOKIT_POSTER_TEMPLATE_DIR=/app/templates/poster
+# Both generators' `_template_dir()` fall back to a repo-layout path (`<pkg>/../../../templates/…`)
+# that does not exist for the site-packages install above, so the configured paths are set
+# explicitly here (checklist blocker 1). Absolute, so they resolve regardless of working directory.
+ENV PROMOKIT_POSTER_TEMPLATE_DIR=/app/templates/poster \
+    PROMOKIT_EMAIL_TEMPLATE_DIR=/app/templates/email
 
 # Chromium under root in a container is a needless privilege; `pwuser` is the base image's
 # unprivileged account. Everything under /app is read-only to it, which is all the service needs.

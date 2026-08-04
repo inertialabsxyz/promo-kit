@@ -179,17 +179,13 @@ def test_one_request_event_and_one_event_per_asset_share_a_correlation_id() -> N
     assert correlation_ids != {""}
 
 
-def test_inbound_request_id_header_is_not_wired_through_yet() -> None:
-    """Documents a known gap, so closing it is a deliberate act rather than a surprise.
+def test_inbound_request_id_header_is_adopted_as_the_correlation_id() -> None:
+    """The host's own request id spans both services (NFR-4, architecture §11).
 
-    ``observability.new_correlation_id`` accepts and honours an inbound ``X-Request-ID`` (proved in
-    ``tests/unit/test_observability.py``), but ``app.py`` is frozen after Phase 1 and its
-    middleware calls it with no arguments, so the header cannot reach it. Wiring it is a one-line
-    change in that middleware:
-
-        observability.new_correlation_id(request.headers.get(observability.REQUEST_ID_HEADER))
-
-    When that lands, this test flips to asserting the header *is* adopted.
+    ``observability.new_correlation_id`` always accepted an inbound ``X-Request-ID`` (bounds and
+    charset proved in ``tests/unit/test_observability.py``), but the middleware called it with no
+    arguments while ``app.py`` was frozen, so the header could not reach it. The integration phase
+    wired it through; this is the assertion that keeps it wired.
     """
     with _client(_UsageProvider()) as client, capture_logs() as entries:
         client.post(
@@ -198,7 +194,25 @@ def test_inbound_request_id_header_is_not_wired_through_yet() -> None:
             headers=AUTH | {"X-Request-ID": "host-trace-99"},
         )
 
-    assert _events(entries, "request")[0]["correlation_id"] != "host-trace-99"
+    request_event = _events(entries, "request")[0]
+    assert request_event["correlation_id"] == "host-trace-99"
+    # Every asset line ties back to the host's id too, which is the point of adopting it.
+    assert {e["correlation_id"] for e in _events(entries, "asset")} == {"host-trace-99"}
+
+
+def test_a_malformed_inbound_request_id_is_replaced_rather_than_trusted() -> None:
+    """The header is untrusted input: an over-long or out-of-charset id is bounded away."""
+    with _client(_UsageProvider()) as client, capture_logs() as entries:
+        client.post(
+            "/promokit",
+            json={"event": EVENT},
+            headers=AUTH | {"X-Request-ID": "a" * 200},
+        )
+
+    correlation_id = _events(entries, "request")[0]["correlation_id"]
+    assert correlation_id
+    assert correlation_id != "a" * 200
+    assert len(correlation_id) <= 128
 
 
 def test_each_request_gets_its_own_correlation_id() -> None:
