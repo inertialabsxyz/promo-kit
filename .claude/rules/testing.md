@@ -14,7 +14,8 @@ make test        # all tests: unit + integration
 make test-unit   # pytest tests/unit  (pure functions, no network/browser)
 make test-eval   # pytest tests/eval  (Layer 1 deterministic contract evals over the golden set)
 make test-quality # pytest tests/quality (Layer 2 rubric evals) — LIVE AND BILLED, run by hand
-make eval-baseline # record a new accepted Layer 2 baseline — LIVE AND BILLED
+make eval-baseline # capture the accepted Layer 2 baseline — FREE AND OFFLINE (replays cassettes)
+make eval-calibrate # prove the judge against null/positive controls — LIVE AND BILLED, but tiny
 make fix         # ruff format + ruff check --fix (auto-fix safe issues)
 ```
 

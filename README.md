@@ -264,14 +264,16 @@ Two further flags are plain environment switches rather than settings:
 |---|---|
 | `PROMOKIT_LANDING_POLISH` | Opt in to LLM polish of landing body copy. Off by default; the deterministic base path always works and the polish degrades back to it on any failure. |
 | `PROMOKIT_RECORD` | Record LLM cassettes instead of replaying them. Requires a real provider key and makes **live, billed** calls. Never set in CI — the workflow pins it empty and asserts it. |
+| `PROMOKIT_QUALITY` | Opt in to the Layer 2 quality evals (`tests/quality/`). Without it every test there skips. Makes **live, billed** judge calls; only `make test-quality` sets it. |
 
 ---
 
 ## Quality gates
 
 ```bash
-make check       # lint + type-check + unit/integration tests — must pass before every commit
-make test-eval   # Layer 1 deterministic evals over the golden set — must pass before every PR
+make check        # lint + type-check + unit/integration tests — must pass before every commit
+make test-eval    # Layer 1 deterministic evals over the golden set — must pass before every PR
+make test-quality # Layer 2 rubric evals — LIVE AND BILLED, run by hand before a prompt change
 ```
 
 `make check` is the hard pre-commit gate. `make test-eval` is the pre-PR gate for any change to a
@@ -301,8 +303,25 @@ pipeline. Every assertion is objective and code-checkable — no human or model 
 | **EV-7** Partial results | with one generator forced to fail, the other three still return |
 | **EV-8** Fact grounding | input facts appear verbatim; no price, date, or year is invented |
 
-Layers 2 (rubric-based LLM-as-judge) and 3 (production metrics) are described in requirements §12
-and are not part of the CI gate.
+Layer 3 (production metrics) is described in requirements §12; it needs the host to report usage
+back and is not part of any gate here.
+
+### Layer 2 quality evals
+
+`tests/quality/` implements **EV-10** (copy quality) and **EV-11** (regeneration steering) as a
+pairwise LLM-as-judge over the same golden set: the judge states a preference, and deterministic
+code in `gate.py` owns every threshold and the pass/fail. Run `make test-quality` by hand before
+shipping a change to a prompt, a generator's authoring logic, or the pinned model — that is the
+trigger requirements §12 records for this layer.
+
+It is **live and billed**, because the judge reads a (baseline, candidate) pair no cassette
+contains. Two guards keep that deliberate: it lives outside `tests/eval/`, so neither `make check`
+nor `make test-eval` can reach it, and every test skips unless `PROMOKIT_QUALITY=1`. The two halves
+either side of the judge are free — `make eval-baseline` captures the accepted baseline by
+replaying the committed cassettes, with no key and no network.
+
+**EV-9** (brand-voice fit) is not implemented: it scores output against the host's supplied example
+posts, and the golden set has none. See [`docs/production-checklist.md`](docs/production-checklist.md).
 
 ### Offline testing
 

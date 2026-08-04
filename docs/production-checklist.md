@@ -456,8 +456,10 @@ the **trigger** that flips it into scope.
   candidate prompt change after the hardening run (shortening social's Instagram brief, or
   splitting its per-cadence calls, to cut the ~24s social latency) is exactly the change §12 says
   must not ship blind. **EV-10 and EV-11 are now implemented** in `tests/quality/` — pairwise
-  LLM-as-judge, `make test-quality`, live and billed by necessity (a prompt change misses every
-  cassette, so this layer cannot run offline). **EV-9 remains deferred**, and not for engineering
+  LLM-as-judge, `make test-quality`, billed by necessity: the judge reads a (baseline, candidate)
+  pair no cassette contains, so that call cannot be replayed. Everything either side of it is
+  offline — `make eval-baseline` replays the committed cassettes for free. **EV-9 remains
+  deferred**, and not for engineering
   reasons: it scores output against the host's supplied example posts and the golden set has
   none — see the brand-voice corpus item under Adoption-stage. *Trigger:* the centre supplies its
   best posts; at that point EV-9 is a rubric away, the harness already exists.

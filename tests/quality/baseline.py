@@ -5,10 +5,11 @@ not just a score. That is what makes a regression run cheap: only the new side h
 generated, and the comparison is against exactly the output that was accepted last time rather
 than a number whose meaning has drifted.
 
-The baseline is generated live and billed (``make eval-baseline``), so it is committed to the repo
-in the same spirit as the cassettes: expensive to produce, checked in so that reading it is free.
-Unlike the cassettes it is *not* keyed by prompt hash — a prompt change is precisely when the
-baseline must stay fixed, because it is the thing being changed away from.
+``make eval-baseline`` captures it by replaying the committed Layer 1 cassettes, so rebuilding it
+needs no key and no network. It is committed anyway, in the same spirit as the cassettes: what a
+run is judged against has to be a fixed, reviewable artefact rather than something regenerated at
+run time. Unlike the cassettes it is *not* keyed by prompt hash — a prompt change is precisely when
+the baseline must stay fixed, because it is the thing being changed away from.
 
 Regenerate it deliberately, when a change has been reviewed and accepted, never as part of a run
 that is trying to evaluate that change.
