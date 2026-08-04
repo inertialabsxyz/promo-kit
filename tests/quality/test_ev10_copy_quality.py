@@ -20,7 +20,7 @@ import pytest
 
 from promokit.config import Settings
 from quality import baseline, gate
-from quality.generate import generate_many, live_provider
+from quality.generate import current_prompt_fingerprint, generate_many, live_provider
 from quality.judge import Comparison, Judge, LLMJudge, Verdict
 from quality.make_baseline import replay_provider
 from quality.rubrics import COPY_QUALITY
@@ -43,7 +43,14 @@ async def judge_all(judge: Judge, rubric: str, comparisons: list[Comparison]) ->
 def build_comparisons(
     current: dict[str, dict[str, str]], records: dict[str, dict[str, Any]]
 ) -> list[Comparison]:
-    """One comparison per (event, judged asset), new output as **a**, baseline as **b**."""
+    """One comparison per (event, judged asset), new output as **a**, baseline as **b**.
+
+    Pairs whose two sides are byte-identical are dropped. That is exactly the state of a run made
+    with nothing changed — candidates replay the cassettes the baseline was captured from — and
+    asking the judge to compare a string with itself buys nothing: the honest verdict is a tie,
+    ties decide nothing, and each one still costs a billed call. Dropping them here means the
+    report counts only comparisons that could have said something.
+    """
     comparisons = []
     for event_id in sorted(current):
         entry = baseline.load(event_id)
@@ -55,12 +62,15 @@ def build_comparisons(
         for asset in baseline.JUDGED_ASSETS:
             if asset not in entry.assets or asset not in current[event_id]:
                 continue
+            candidate, accepted = current[event_id][asset], entry.assets[asset]
+            if candidate == accepted:
+                continue
             comparisons.append(
                 Comparison(
                     id=f"{asset}:{event_id}",
                     context=f"{context}\n\nThese are both {asset} copy for that event.",
-                    candidate_a=current[event_id][asset],
-                    candidate_b=entry.assets[asset],
+                    candidate_a=candidate,
+                    candidate_b=accepted,
                 )
             )
     return comparisons
@@ -97,13 +107,31 @@ async def test_copy_quality_has_not_regressed_against_the_baseline(
             f"PROMOKIT_QUALITY_LIVE=1 to generate here instead.\n  {missing}"
         )
     comparisons = build_comparisons(current, records)
+    if not comparisons:
+        # Nothing to judge, and saying so beats spending a judge call per event to be told "tie".
+        # A run with no decided comparisons passes the regression rule — correctly, since it is
+        # not evidence of a regression — so without this it would report a confident PASS for a
+        # comparison it never made. Usually it means the baseline was captured *after* the
+        # cassettes were re-recorded, which makes it the thing under test.
+        pytest.skip(
+            "every candidate is byte-identical to the committed baseline, so there is nothing to "
+            "judge. Capture the baseline before re-recording cassettes, not after."
+        )
 
     verdicts = await judge_all(LLMJudge(), COPY_QUALITY, comparisons)
     result = gate.evaluate_regression(verdicts)
 
     # Printed unconditionally: this layer's value is the report a human reads before shipping a
     # prompt change, not the boolean. `-s` surfaces it; the failure message carries it regardless.
+    # The provenance line is why `BaselineEntry` records the model and prompt hash at all: a run
+    # that cannot say what it compared against is a number without a claim.
+    provenance = baseline.load(sorted(records)[0])
     with capsys.disabled():
-        print("\n" + gate.report(result, verdicts, "EV-10 copy quality"))
+        print(
+            f"\nEV-10: {len(comparisons)} comparison(s) differ from the baseline "
+            f"(captured under model={provenance.model} prompts={provenance.prompt_fingerprint}; "
+            f"current prompts={current_prompt_fingerprint()})"
+        )
+        print(gate.report(result, verdicts, "EV-10 copy quality"))
 
     assert result.passed, gate.report(result, verdicts, "EV-10 copy quality")

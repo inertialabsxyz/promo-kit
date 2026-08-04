@@ -9,10 +9,11 @@ substituted, and what is asserted is the harness's own logic.
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import pytest
 
-from quality import gate
+from quality import baseline, gate
 from quality.judge import (
     Comparison,
     Verdict,
@@ -21,6 +22,7 @@ from quality.judge import (
     parse_verdict,
     presents_swapped,
 )
+from quality.test_ev10_copy_quality import build_comparisons
 
 RUBRIC = "Judge which is better."
 
@@ -214,6 +216,43 @@ def test_the_losing_comparisons_are_named_so_a_failure_is_actionable() -> None:
     assert result.losing_comparisons == ("social:long-title",)
     assert "social:long-title" in gate.report(result, verdicts, "EV-10")
     assert "filler" in gate.report(result, verdicts, "EV-10")
+
+
+# --- Comparison assembly (EV-10) ---------------------------------------------------------------
+
+
+def _event_records(event_id: str) -> dict[str, dict[str, Any]]:
+    return {event_id: {"event": {"title": "Jazz Night", "description": "An evening of jazz."}}}
+
+
+def test_a_candidate_identical_to_the_baseline_is_not_judged() -> None:
+    """The state of every run made with no prompt change — and it must not cost a judge call.
+
+    Candidates replay the same cassettes the baseline was captured from, so with nothing changed
+    both sides are byte-identical. The honest verdict is a tie, ties decide nothing, and a run that
+    decided nothing passes the regression rule — so judging them bills per comparison to produce a
+    confident PASS for a question never asked.
+    """
+    event_id = baseline.available()[0]
+    entry = baseline.load(event_id)
+
+    assert build_comparisons({event_id: dict(entry.assets)}, _event_records(event_id)) == []
+
+
+def test_a_changed_candidate_is_judged_with_the_baseline_as_b() -> None:
+    event_id = baseline.available()[0]
+    entry = baseline.load(event_id)
+    changed = dict(entry.assets)
+    changed["social"] = changed["social"] + "\n\nBook now at the box office."
+
+    comparisons = build_comparisons({event_id: changed}, _event_records(event_id))
+
+    # Only social moved; the unchanged email is dropped rather than judged against itself.
+    assert [c.id for c in comparisons] == [f"social:{event_id}"]
+    # `evaluate_regression` reads **a** as the new output and **b** as the accepted baseline, so
+    # assembling them the other way round here would invert every verdict the gate sees.
+    assert comparisons[0].candidate_a == changed["social"]
+    assert comparisons[0].candidate_b == entry.assets["social"]
 
 
 # --- The directional rule (EV-11) --------------------------------------------------------------
