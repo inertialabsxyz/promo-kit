@@ -180,6 +180,16 @@ against a then-20s per-asset budget (`config.py` `asset_timeout_seconds`, applie
 traffic — correctly, per FR-9, for a non-existent problem. Every content-bearing test replays
 cassettes, and cassette reads are instant, so CI was green throughout.
 
+**A second defect of the same shape was found later, by the first live run of the Layer 2 evals.**
+`social` and `email` parsed the model's reply with `json.loads`, but nothing *constrained* it — the
+prompt asked for JSON and the parser hoped. Roughly **1 live generation in 30** came back
+malformed (a playful caption carrying an unescaped quote is enough), and the parse failure failed
+the whole asset soft, again for a problem the caller did not have. The offline suite is
+structurally blind to it for exactly the reason above: **a cassette can only replay a reply that
+already parsed.** Fixed by sending a JSON schema as `output_config` so the API constrains the
+response rather than the prompt requesting it — no re-record was needed, since the cassette key
+hashes `(model, temperature, system, user)` and none of those changed.
+
 - [x] Fan the per-platform calls out with `asyncio.gather`, preserving platform ordering. Issue #4
       has the full brief, including the "do not raise the timeout, that masks it" constraint.
 - [x] Add the concurrency test the issue specifies (provider double that sleeps and records start
