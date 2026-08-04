@@ -52,9 +52,10 @@ async def test_a_steering_hint_moves_the_copy_in_its_direction(
     provider = live_provider()
 
     async def pair(event_id: str, hint: str) -> tuple[str, str, str, str]:
+        # Social only: EV-11 judges social, and a discarded email is a billed call thrown away.
         plain, steered = await asyncio.gather(
-            generate_assets(records[event_id], provider),
-            generate_assets(records[event_id], provider, hint),
+            generate_assets(records[event_id], provider, only=("social",)),
+            generate_assets(records[event_id], provider, hint, only=("social",)),
         )
         return event_id, hint, plain["social"], steered["social"]
 

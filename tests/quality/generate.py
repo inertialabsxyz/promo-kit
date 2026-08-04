@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+from collections.abc import Callable, Coroutine, Sequence
 from typing import Any
 
 from promokit.config import Settings
@@ -27,6 +28,7 @@ from promokit.generators.social import SocialGenerator, build_system_prompt
 from promokit.providers.context import use_provider
 from promokit.providers.llm import AnthropicProvider, LLMProvider
 from promokit.schemas import EventIn, Options
+from quality.baseline import JUDGED_ASSETS
 
 # Generation is the slow half of a run (social alone is ~20s per event), so events are worked
 # concurrently. Bounded, because the point of a quality run is to finish, not to trip a rate limit
@@ -65,19 +67,34 @@ def render_email(asset: Any) -> str:
 
 
 async def generate_assets(
-    event_record: dict[str, Any], provider: LLMProvider, hint: str | None = None
+    event_record: dict[str, Any],
+    provider: LLMProvider,
+    hint: str | None = None,
+    only: Sequence[str] = JUDGED_ASSETS,
 ) -> dict[str, str]:
-    """The judged assets for one golden event, as rendered text."""
+    """The judged assets for one golden event, as rendered text.
+
+    ``only`` narrows which are generated. EV-11 judges social alone, and against a live provider a
+    discarded email is a real provider call paid for and thrown away — so the caller says what it
+    needs rather than the callee guessing.
+    """
     event = EventIn.model_validate(event_record["event"])
     options = Options.model_validate(event_record.get("options") or {})
 
-    with use_provider(provider):
-        social, email = await asyncio.gather(
-            SocialGenerator().generate(event, options, hint),
-            EmailGenerator().generate(event, options, hint),
-        )
+    builders: dict[str, Callable[[], Coroutine[Any, Any, Any]]] = {
+        "social": lambda: SocialGenerator().generate(event, options, hint),
+        "email": lambda: EmailGenerator().generate(event, options, hint),
+    }
+    renderers: dict[str, Callable[[Any], str]] = {
+        "social": render_social,
+        "email": render_email,
+    }
+    wanted = [name for name in JUDGED_ASSETS if name in only]
 
-    return {"social": render_social(social), "email": render_email(email)}
+    with use_provider(provider):
+        assets = await asyncio.gather(*(builders[name]() for name in wanted))
+
+    return {name: renderers[name](asset) for name, asset in zip(wanted, assets, strict=True)}
 
 
 async def generate_many(
