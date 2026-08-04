@@ -7,11 +7,13 @@ Two rules, because the two evals ask different questions.
 
 **Regression (EV-10)** — "did this change make the copy worse?" Under a null of "no real
 difference" each non-tie comparison is a coin flip, so wins are Binomial(n, 0.5) with standard
-deviation ``sqrt(n)/2``. A run fails when losses exceed wins by more than ``TOLERANCE_SIGMA``
+deviation ``sqrt(n)/2``. The quantity actually thresholded is the *margin* ``losses - wins``, which
+is ``n - 2*wins`` and therefore has standard deviation ``2 * sqrt(n)/2 = sqrt(n)`` — twice the
+spread of the win count alone. A run fails when that margin exceeds ``TOLERANCE_SIGMA`` of its own
 standard deviations, i.e. by more than could plausibly be judge noise. For the current golden set
-(18 events x 2 LLM-authored assets = 36 comparisons, sd = 3.0) a change fails once it loses 6 more
-comparisons than it wins. The threshold scales with N, so growing the golden set tightens the gate
-automatically rather than silently loosening it.
+(18 events x 2 LLM-authored assets = 36 comparisons) the margin's sd is 6.0, so a change fails once
+it loses more than 12 comparisons more than it wins. The threshold scales with N, so growing the
+golden set tightens the gate automatically rather than silently loosening it.
 
 **Directional (EV-11)** — "did the steer actually steer?" Here a near-total win is the *expected*
 result, not evidence of noise: copy rewritten under "make it more playful" should beat the
@@ -72,13 +74,17 @@ class GateResult:
 def allowed_margin(decided: int, sigma: float = TOLERANCE_SIGMA) -> float:
     """How far losses may exceed wins before the difference stops looking like noise.
 
-    ``sqrt(n)/2`` is the standard deviation of Binomial(n, 0.5); the margin is that scaled by
-    ``sigma``. With nothing decided there is nothing to be confident about, so the margin is zero
-    and any loss fails — the honest answer for an empty run, not a free pass.
+    Wins are Binomial(n, 0.5) with standard deviation ``sqrt(n)/2``, but the quantity compared
+    against this margin is ``losses - wins == n - 2*wins``, whose standard deviation is twice that:
+    ``sqrt(n)``. Scaling the win count's sd instead would make ``sigma=2`` behave as a 1-sigma
+    gate — roughly a one-in-eight chance of failing a change that did nothing at all, against the
+    one-in-forty the constant advertises. With nothing decided there is nothing to be confident
+    about, so the margin is zero and any loss fails — the honest answer for an empty run, not a
+    free pass.
     """
     if decided <= 0:
         return 0.0
-    return sigma * math.sqrt(decided) / 2.0
+    return sigma * math.sqrt(decided)
 
 
 def _tally(verdicts: list[Verdict]) -> tuple[int, int, int]:

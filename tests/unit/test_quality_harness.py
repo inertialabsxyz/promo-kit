@@ -8,6 +8,8 @@ substituted, and what is asserted is the harness's own logic.
 
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from quality import gate
@@ -121,24 +123,47 @@ def test_an_even_split_passes() -> None:
 
 
 def test_a_clear_regression_fails() -> None:
-    # 36 decided, sd 3.0, margin 6.0 — losing 30 of 36 is far outside noise.
+    # 36 decided, margin 12.0 — losing 30 of 36 (a difference of 24) is far outside noise.
     result = gate.evaluate_regression(_verdicts("b" * 30 + "a" * 6))
     assert not result.passed
     assert result.losses == 30
 
 
-def test_the_margin_is_two_standard_deviations_of_a_fair_coin() -> None:
-    # 36 decided → sqrt(36)/2 = 3.0 → 2 sigma = 6.0. Pinned because the whole rule rests on it.
-    assert gate.allowed_margin(36) == pytest.approx(6.0)
+def test_the_margin_is_two_standard_deviations_of_the_quantity_it_bounds() -> None:
+    """The margin bounds ``losses - wins``, not the win count, and they have different spreads.
+
+    Wins are Binomial(n, 0.5) with sd ``sqrt(n)/2``; the difference ``n - 2*wins`` has sd
+    ``sqrt(n)``. Scaling the win count's sd here would silently make ``TOLERANCE_SIGMA = 2``
+    behave as a 1-sigma gate and fail roughly one no-op change in eight. Pinned because the whole
+    rule rests on it.
+    """
+    # 36 decided → sd of the difference is sqrt(36) = 6.0 → 2 sigma = 12.0.
+    assert gate.allowed_margin(36) == pytest.approx(12.0)
+    # A 2-sigma margin must be twice the sd of the win count (sqrt(36)/2 = 3.0), not equal to it.
+    assert gate.allowed_margin(36) == pytest.approx(4 * math.sqrt(36) / 2)
     assert gate.allowed_margin(0) == 0.0
+
+
+def test_the_margin_matches_the_binomial_tail_it_claims() -> None:
+    """2 sigma should mean ~2.5% of no-op runs fail, not ~12%.
+
+    Computed exactly from Binomial(36, 0.5) rather than asserted from the formula, so a change to
+    the formula that keeps the arithmetic self-consistent but wrong still fails here.
+    """
+    n = 36
+    margin = gate.allowed_margin(n)
+    # A run fails when losses - wins > margin, i.e. when wins < (n - margin) / 2.
+    failing_wins = [w for w in range(n + 1) if (n - 2 * w) > margin]
+    tail = sum(math.comb(n, w) for w in failing_wins) / 2**n
+    assert tail < 0.05
 
 
 def test_the_regression_rule_is_exact_at_its_boundary() -> None:
     """One comparison either side of the line, so the rule cannot drift by an off-by-one."""
-    # 36 decided → margin 6.0. 21 losses vs 15 wins is a difference of exactly 6: still noise.
-    assert gate.evaluate_regression(_verdicts("b" * 21 + "a" * 15)).passed
-    # 22 vs 14 is a difference of 8, over the margin.
-    assert not gate.evaluate_regression(_verdicts("b" * 22 + "a" * 14)).passed
+    # 36 decided → margin 12.0. 24 losses vs 12 wins is a difference of exactly 12: still noise.
+    assert gate.evaluate_regression(_verdicts("b" * 24 + "a" * 12)).passed
+    # 25 vs 11 is a difference of 14, over the margin.
+    assert not gate.evaluate_regression(_verdicts("b" * 25 + "a" * 11)).passed
 
 
 def test_ties_are_excluded_rather_than_split() -> None:
