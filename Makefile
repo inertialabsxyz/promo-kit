@@ -1,5 +1,5 @@
 .PHONY: check lint typecheck test test-unit test-integration test-eval test-quality \
-	eval-baseline fix install docker-build docker-run
+	eval-baseline eval-calibrate fix install docker-build docker-run
 
 IMAGE ?= promo-kit:local
 CONTAINER ?= promo-kit
@@ -53,6 +53,12 @@ test-quality:
 # directly puts tests/quality/ first, which shadows it with the Layer 2 conftest).
 eval-baseline:
 	PYTHONPATH=src:tests uv run python -m quality.make_baseline $(EVENTS)
+
+# Prove the judge before trusting it (requirements §12). Two controls: it must tie on
+# identical text, and must prefer the real copy over deliberately rubric-violating filler.
+# LIVE AND BILLED, but tiny — two judge calls per event, no generation.
+eval-calibrate:
+	PYTHONPATH=src:tests uv run python -m quality.calibrate $(EVENTS)
 
 fix:
 	uv run ruff format .
