@@ -7,6 +7,11 @@ logo) is exposed as CSS variables; templates are selectable by ``templateId``. T
 no LLM — it is deterministic templating — and never invents event facts (EV-8, D2): only the
 supplied title, date, and image are placed into the template.
 
+The hero's base layer is procedural artwork derived from the event (`generators/artwork.py`), with
+the host's image layered over it when one loads. That layering is what makes every image failure
+path — no URL, a URL the policy refuses, an image that misses the bounded wait — degrade to a
+poster that still looks like this event's, without the render lifecycle below knowing about it.
+
 The rendered PNG is returned inline as a ``data:`` URL (architecture §9: with no object store the
 service returns base64/data and lets the host store it), so promo-kit stays stateless.
 
@@ -41,6 +46,7 @@ from promokit import browser
 # cannot be promoted to a public name in this phase — it is imported under one here instead.
 from promokit.brandvoice import _is_fetchable as _passes_address_policy
 from promokit.config import Settings, get_settings
+from promokit.generators.artwork import build_artwork_svg, build_theme_css
 from promokit.schemas import EventIn, Options, PosterAsset
 
 # Declared v0 poster dimensions (FR-3): 1080 x 1350 px, 4:5 portrait.
@@ -135,8 +141,16 @@ def build_poster_html(event: EventIn, template_id: str = DEFAULT_TEMPLATE_ID) ->
         f'<div class="poster__date">{html.escape(date_display)}</div>' if date_display else ""
     )
 
+    # The hero's base layer is artwork derived from the event, with the host's image (when it
+    # loads) layered over it — so no-image, policy-refused, and load-timeout all reveal the
+    # artwork without the render lifecycle knowing anything about it.
+    artwork_block = build_artwork_svg(event)
+    theme_style = f"<style>{build_theme_css(event)}</style>"
+
     return (
         template.replace("{{IMAGE_BLOCK}}", image_block)
+        .replace("{{ARTWORK_BLOCK}}", artwork_block)
+        .replace("{{THEME_STYLE}}", theme_style)
         .replace("{{KICKER}}", kicker)
         .replace("{{TITLE}}", title)
         .replace("{{DATE_BLOCK}}", date_block)
@@ -211,7 +225,7 @@ def _request_guard(settings: Settings) -> Callable[[Route], Awaitable[None]]:
     caller-supplied fetch in the service with no size bound at all: `brand_voice_max_bytes` caps
     the link fetcher, and a request body limit belongs at the proxy, but nothing bounded what the
     renderer would pull down. An oversized or unreachable image is dropped, not fatal — the
-    template renders on its own gradient hero (FR-9).
+    template renders on the event's generated artwork instead (FR-9).
     """
 
     async def guard(route: Route) -> None:
@@ -241,7 +255,7 @@ async def _settle_image(page: Page, settings: Settings) -> None:
     """Wait for the hero image, bounded, then give up on it rather than on the poster.
 
     An image that is slow or unreachable is dropped from the page so the render falls back to the
-    template's own gradient hero — a poster without the host's image, never a failed asset (FR-9)
+    event's generated artwork — a poster without the host's image, never a failed asset (FR-9)
     and never a half-painted one.
     """
     try:
