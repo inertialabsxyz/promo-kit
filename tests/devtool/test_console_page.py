@@ -11,6 +11,7 @@ actionable message rather than failing.
 
 from __future__ import annotations
 
+import asyncio
 import struct
 import threading
 import time
@@ -136,20 +137,27 @@ def kit_with_failed_poster() -> dict[str, Any]:
 
 
 class FakeClient:
-    """Answers with fixed bodies and records what the console asked for."""
+    """Answers with fixed bodies and records what the console asked for.
+
+    ``delay`` holds the answer back so the in-flight band is observable; it is 0 everywhere except
+    the progress tests, which are the only ones that care what the page does mid-call.
+    """
 
     def __init__(self) -> None:
         self.kit: Any = deepcopy(KIT)
         self.regenerated: Any = deepcopy(REGENERATED_SOCIAL)
         self.status_code = 200
+        self.delay = 0.0
         self.calls: list[tuple[str, dict[str, Any], str]] = []
 
     async def promokit(self, payload: dict[str, Any], correlation_id: str) -> ConsoleResponse:
         self.calls.append(("promokit", payload, correlation_id))
+        await asyncio.sleep(self.delay)
         return ConsoleResponse(self.status_code, self.kit, 0.25)
 
     async def regenerate(self, payload: dict[str, Any], correlation_id: str) -> ConsoleResponse:
         self.calls.append(("regenerate", payload, correlation_id))
+        await asyncio.sleep(self.delay)
         return ConsoleResponse(self.status_code, self.regenerated, 0.25)
 
 
@@ -393,6 +401,9 @@ def test_a_validation_error_is_shown_with_its_details(
     expect(alert).to_contain_text("400 validation_error")
     expect(alert).to_contain_text("body.event.title — Field required")
     expect(page.locator("#status-code")).to_have_text("400")
+    # A call that lands badly still lands: the band must not be left running over a dead run.
+    expect(page.locator("#progress")).to_be_hidden()
+    expect(page.locator("#run")).to_be_enabled()
 
 
 @requires_chromium
@@ -403,6 +414,76 @@ def test_a_401_says_the_key_is_missing_or_wrong(page: Page, console: str, fake: 
     _generate(page, console)
 
     expect(page.locator("#alert")).to_contain_text("PROMOKIT_API_KEY")
+
+
+@requires_chromium
+def test_the_in_flight_band_times_the_call_and_clears_when_it_lands(
+    page: Page, console: str, fake: FakeClient
+) -> None:
+    fake.delay = 1.5
+
+    page.goto(console)
+    page.click("#run")
+
+    expect(page.locator("#progress")).to_be_visible()
+    expect(page.locator("#progress-label")).to_have_text("generating the kit")
+    expect(page.locator("#progress-note")).to_contain_text("21s typical")
+    # A second run cannot be stacked on the first — the panes can only show one.
+    expect(page.locator("#run")).to_be_disabled()
+    expect(page.locator("#pane-social [data-role='regen-button']")).to_be_disabled()
+
+    # The elapsed clock is the honest number on the band, so assert it actually advances.
+    first = page.locator("#progress-elapsed").inner_text()
+    page.wait_for_timeout(500)
+    assert page.locator("#progress-elapsed").inner_text() != first
+
+    page.wait_for_selector("#run-header:not([hidden])")
+    expect(page.locator("#progress")).to_be_hidden()
+    expect(page.locator("#run")).to_be_enabled()
+
+
+@requires_chromium
+def test_the_band_names_the_asset_being_regenerated(
+    page: Page, console: str, fake: FakeClient
+) -> None:
+    _generate(page, console)
+    fake.delay = 1.0
+
+    page.click("#pane-social [data-role='regen-button']")
+
+    expect(page.locator("#progress-label")).to_have_text("regenerating social")
+    expect(page.locator("#progress-fill")).to_be_visible()
+
+
+@requires_chromium
+def test_a_run_past_its_typical_duration_says_so_rather_than_stalling_at_full(
+    page: Page, console: str, fake: FakeClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The bar is a projection, not progress. Once it is exhausted it must admit that instead of
+    # sitting at 100% looking like a finished run.
+    monkeypatch.setattr(server, "TYPICAL_SECONDS", {"kit": 0.1})
+    fake.delay = 2.0
+
+    page.goto(console)
+    page.click("#run")
+
+    expect(page.locator("#progress")).to_have_attribute("data-state", "slow")
+    expect(page.locator("#progress-note")).to_contain_text("longer than the usual")
+
+
+@requires_chromium
+def test_a_run_past_the_service_budget_says_it_should_already_have_failed_soft(
+    page: Page, console: str, fake: FakeClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(server, "TYPICAL_SECONDS", {"kit": 0.1})
+    monkeypatch.setattr(server, "ASSET_TIMEOUT_SECONDS", 0.3)
+    fake.delay = 2.0
+
+    page.goto(console)
+    page.click("#run")
+
+    expect(page.locator("#progress")).to_have_attribute("data-state", "overdue")
+    expect(page.locator("#progress-note")).to_contain_text("0.3s per-asset budget")
 
 
 @requires_chromium
