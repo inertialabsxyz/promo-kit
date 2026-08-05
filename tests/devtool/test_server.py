@@ -171,3 +171,35 @@ def test_compare_page_names_the_phase_that_owns_it(console: TestClient) -> None:
     assert response.status_code == 503
     assert "Phase 3" in response.text
     assert "compare.html" in response.text
+
+
+def test_index_is_served_once_the_page_exists(
+    console: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The route's real job, exercised without putting a page in `devtool/static/` — that
+    # directory belongs to Phase 2a.
+    monkeypatch.setattr(server, "STATIC_DIR", tmp_path)
+    (tmp_path / "index.html").write_text("<h1>console</h1>", encoding="utf-8")
+
+    response = console.get("/")
+    assert response.status_code == 200
+    assert "<h1>console</h1>" in response.text
+
+
+def test_main_binds_loopback_on_the_configured_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The console has no auth of its own, so the bind address is a security property, not a
+    # default: it must never widen to 0.0.0.0.
+    seen: dict[str, Any] = {}
+
+    def fake_run(app: Any, host: str, port: int) -> None:
+        seen.update(host=host, port=port)
+
+    monkeypatch.setattr(server.uvicorn, "run", fake_run)
+
+    monkeypatch.delenv("PROMOKIT_CONSOLE_PORT", raising=False)
+    server.main()
+    assert seen == {"host": "127.0.0.1", "port": 8100}
+
+    monkeypatch.setenv("PROMOKIT_CONSOLE_PORT", "9123")
+    server.main()
+    assert seen == {"host": "127.0.0.1", "port": 9123}

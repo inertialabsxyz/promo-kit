@@ -29,6 +29,11 @@ def test_first_id_is_zero_padded(tmp_path: Path) -> None:
     assert runs.next_run_id(tmp_path) == "r-0001"
 
 
+def test_first_id_survives_a_missing_directory(tmp_path: Path) -> None:
+    # The first run on a fresh clone: `devtool/runs/` is git-ignored, so it does not exist yet.
+    assert runs.next_run_id(tmp_path / "never-written") == "r-0001"
+
+
 def test_ids_are_monotonic(tmp_path: Path) -> None:
     for expected in ("r-0001", "r-0002", "r-0003"):
         assert runs.next_run_id(tmp_path) == expected
