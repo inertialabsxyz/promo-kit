@@ -13,6 +13,7 @@ request, so searching every subdir is unambiguous.
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,15 @@ from promokit.config import Settings, get_settings
 from promokit.providers import CassetteLLMProvider, StubLLMProvider
 from promokit.providers.cassette import record_enabled
 from promokit.providers.llm import Completion, JSONSchema, LLMProvider
+
+# The dev console lives at the repo root, not under `src/`, so it stays out of the wheel — which
+# means `pythonpath = ["src", "tests"]` does not reach it. It is put on the path here rather than
+# in `tests/devtool/conftest.py` because a second file named `conftest` shadows this one for the
+# suites that import fixtures from it by name. Without the root on the path, `tests/devtool/` is
+# itself importable as a namespace package called `devtool` and shadows the real package.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 TEST_API_KEY = "test-key"
 GOLDEN_PATH = Path(__file__).parent / "eval" / "golden" / "events.json"
