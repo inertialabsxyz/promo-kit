@@ -70,6 +70,10 @@ def test_config_returns_the_platform_limits(console: TestClient) -> None:
         "instagram": {"chars": 2200, "hashtags": 30},
         "x": {"chars": 280},
     }
+    # What the page's progress bar projects against: a duration for every shape of call it can
+    # make, and the per-asset budget past which the service has already failed the asset soft.
+    assert set(config["typical_seconds"]) == {"kit", "social", "poster", "landing", "email"}
+    assert config["asset_timeout_seconds"] == 45.0
 
 
 def test_config_contains_no_secret(console: TestClient) -> None:

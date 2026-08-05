@@ -57,6 +57,26 @@
       </section>
 
       <section class="results">
+        <!-- In-flight band. The console proxies one blocking call, so the elapsed clock is the only
+             honest number here; the bar is a projection against the measured typical duration and
+             says so once it is exceeded. -->
+        <div id="progress" class="progress" hidden>
+          <div
+            class="progress-track"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-label="generation progress"
+          >
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+          <p class="progress-line">
+            <span id="progress-label">generating…</span>
+            <span class="progress-elapsed" id="progress-elapsed">0.0s</span>
+            <span class="progress-note" id="progress-note"></span>
+          </p>
+        </div>
+
         <!-- The correlation id is the prominent field: the service does not echo one back, so it
              is the only handle tying what is on screen to its line in the service log. -->
         <div id="run-header" class="run-header" hidden>

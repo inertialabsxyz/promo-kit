@@ -21,7 +21,7 @@ const EVENT_FIELDS = [
 const HASHTAG = /#[^\s#]+/g;
 
 const state = {
-  config: { base_url: "", platform_limits: {} },
+  config: { base_url: "", platform_limits: {}, typical_seconds: {} },
   golden: new Map(),
 };
 
@@ -165,6 +165,76 @@ async function reporting(action) {
   } catch (error) {
     showAlert(el("p", "alert-title", error instanceof ConsoleError ? error.message : String(error)));
   }
+}
+
+// --- the in-flight band -------------------------------------------------------------------------
+
+/**
+ * The console proxies one blocking call, so it never learns how far along a run is — the elapsed
+ * clock is the only honest number on this band. The bar is a projection against what a call of this
+ * shape usually costs (`typical_seconds` from /api/config, measured in docs/latency-baseline.md).
+ * Past that it stops pretending: it pins full and says so, and past the service's own per-asset
+ * budget it says the call should already have failed soft — which is the "slow" versus "something
+ * is wrong" distinction the developer is actually waiting on.
+ */
+const progress = { handle: null, startedAt: 0, typical: 0 };
+
+function startProgress(what) {
+  stopProgress();
+  progress.typical = state.config.typical_seconds?.[what] ?? 0;
+  progress.startedAt = performance.now();
+  document.getElementById("progress-label").textContent =
+    what === "kit" ? "generating the kit" : `regenerating ${what}`;
+  document.getElementById("progress").hidden = false;
+  setBusy(true);
+  tickProgress();
+  progress.handle = setInterval(tickProgress, 100);
+}
+
+function stopProgress() {
+  if (progress.handle !== null) clearInterval(progress.handle);
+  progress.handle = null;
+  document.getElementById("progress").hidden = true;
+  setBusy(false);
+}
+
+function tickProgress() {
+  const band = document.getElementById("progress");
+  const elapsed = (performance.now() - progress.startedAt) / 1000;
+  document.getElementById("progress-elapsed").textContent = `${elapsed.toFixed(1)}s`;
+
+  if (!progress.typical) {
+    band.dataset.state = "unknown";
+    document.getElementById("progress-note").textContent = "";
+    return;
+  }
+
+  const timeout = state.config.asset_timeout_seconds ?? 0;
+  let note;
+  if (timeout && elapsed > timeout) {
+    band.dataset.state = "overdue";
+    note = `past the service's ${timeout}s per-asset budget — it should have failed soft by now`;
+  } else if (elapsed > progress.typical) {
+    band.dataset.state = "slow";
+    note = `longer than the usual ~${progress.typical}s`;
+  } else {
+    band.dataset.state = "running";
+    note = `~${progress.typical}s typical`;
+  }
+  document.getElementById("progress-note").textContent = note;
+
+  const percent = Math.min(elapsed / progress.typical, 1) * 100;
+  const fill = document.getElementById("progress-fill");
+  fill.style.width = `${percent.toFixed(1)}%`;
+  const track = band.querySelector(".progress-track");
+  track.setAttribute("aria-valuenow", String(Math.round(percent)));
+  track.setAttribute("aria-valuetext", `${elapsed.toFixed(1)}s — ${note}`);
+}
+
+/** No second run may be started on top of one in flight — the panes can only show one. */
+function setBusy(busy) {
+  document.getElementById("run").disabled = busy;
+  for (const asset of ASSETS) partOf(asset, "regen-button").disabled = busy;
 }
 
 // --- rendering: a stored run --------------------------------------------------------------------
@@ -401,11 +471,17 @@ function htmlField(label, html) {
 // --- driving the service ------------------------------------------------------------------------
 
 async function submitRun() {
-  const record = await postJson("/api/run", {
-    event: readEvent(),
-    options: readOptions(),
-    event_id: selectedEventId(),
-  });
+  startProgress("kit");
+  let record;
+  try {
+    record = await postJson("/api/run", {
+      event: readEvent(),
+      options: readOptions(),
+      event_id: selectedEventId(),
+    });
+  } finally {
+    stopProgress();
+  }
   renderRecord(record);
   await refreshHistory();
 }
@@ -415,12 +491,18 @@ async function regenerateAsset(asset) {
   const hint = partOf(asset, "hint").value.trim();
   const options = readOptions();
   if (hint) options.tweakHint = hint;
-  const record = await postJson("/api/regenerate", {
-    asset,
-    event: readEvent(),
-    options,
-    event_id: selectedEventId(),
-  });
+  startProgress(asset);
+  let record;
+  try {
+    record = await postJson("/api/regenerate", {
+      asset,
+      event: readEvent(),
+      options,
+      event_id: selectedEventId(),
+    });
+  } finally {
+    stopProgress();
+  }
   renderRecord(record);
   await refreshHistory();
 }

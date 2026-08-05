@@ -36,6 +36,23 @@ PLATFORM_LIMITS: dict[str, dict[str, int]] = {
     "x": {"chars": 280},
 }
 
+# What a call of each shape usually costs, from `docs/latency-baseline.md` (measured 2026-07-31,
+# n=4). The console proxies one blocking call and learns nothing until it returns, so its progress
+# bar has no real progress to show — these are what it projects against, so the page can say
+# "longer than typical" instead of pretending to know how far along a run is.
+TYPICAL_SECONDS: dict[str, float] = {
+    "kit": 21.0,  # the orchestrator gathers all four, so a kit is paced by social
+    "social": 21.0,  # median of the slowest platform, now that platforms run concurrently
+    "email": 4.7,
+    "landing": 5.9,  # the polished path; the deterministic base path is ~0
+    "poster": 0.6,
+}
+
+# `Settings.asset_timeout_seconds` — past this the service has already failed the asset soft, so a
+# console still waiting is looking at something other than a slow generator. Hardcoded rather than
+# imported: the console imports nothing from the service but `promokit.schemas`.
+ASSET_TIMEOUT_SECONDS = 45.0
+
 _NOT_IMPLEMENTED_PHASE_3 = {"error": "not implemented: Phase 3"}
 
 # Which phase owns each page that is not written yet, so hitting the route early explains itself.
@@ -111,6 +128,8 @@ def create_console_app() -> FastAPI:
             "labeller": labeller(),
             "judged_assets": list(JUDGED_ASSETS),
             "platform_limits": PLATFORM_LIMITS,
+            "typical_seconds": TYPICAL_SECONDS,
+            "asset_timeout_seconds": ASSET_TIMEOUT_SECONDS,
         }
 
     @app.post("/api/run")
