@@ -29,15 +29,19 @@ const state = {
 class ConsoleError extends Error {}
 
 // --- tiny DOM helpers -------------------------------------------------------------------------
+//
+// These and the field renderers below are exported for `compare.js`. The compare view is the same
+// asset shown twice, so it imports them rather than growing a second renderer that could drift —
+// and then the human would be comparing rendering differences instead of copy.
 
-function el(tag, className, text) {
+export function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
 }
 
-function clear(node) {
+export function clear(node) {
   while (node.firstChild) node.removeChild(node.firstChild);
 }
 
@@ -138,6 +142,7 @@ function selectedEventId() {
 function renderRunHeader(record) {
   document.getElementById("run-id").textContent = record.run_id;
   document.getElementById("correlation-id").textContent = record.correlation_id;
+  document.getElementById("compare-link").href = `/compare?run_id=${record.run_id}`;
   const status = document.getElementById("status-code");
   status.textContent = String(record.status_code);
   status.classList.toggle("bad", record.status_code >= 400);
@@ -424,7 +429,7 @@ const RENDERERS = {
   email: renderEmail,
 };
 
-function textField(label, text) {
+export function textField(label, text) {
   const block = el("div", "field-block");
   block.dataset.field = label;
   const head = el("h3", "field-label", label);
@@ -438,7 +443,7 @@ function textField(label, text) {
  * Generated HTML, shown two ways: rendered inside a sandboxed iframe with no `allow-scripts`, and
  * as escaped source text. `bodyHtml` is LLM output — it never touches this document as markup.
  */
-function htmlField(label, html) {
+export function htmlField(label, html) {
   const block = el("div", "html-block");
   block.dataset.field = label;
 
@@ -571,4 +576,6 @@ async function init() {
   });
 }
 
-init();
+// `compare.js` imports the renderers above, which evaluates this module. Only the inspect page has
+// a form to wire, so the page itself decides whether there is anything to start.
+if (document.getElementById("event-form")) init();

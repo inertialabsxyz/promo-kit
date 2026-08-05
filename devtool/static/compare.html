@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>promo-kit dev console — compare</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+    <!-- The inspect page's stylesheet does the work; only the two-column comparison and the
+         verdict controls are new here, and they are inline so `styles.css` stays Phase 2a's. -->
+    <style>
+      .compare-columns {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+
+      .candidate-text {
+        margin: 0;
+        font: inherit;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .rubric {
+        margin: 0.5rem 0 0;
+        padding: 0.5rem;
+        max-height: 45vh;
+        overflow: auto;
+        font-size: 0.7rem;
+        white-space: pre-wrap;
+        background: #f3f4f6;
+        border: 1px solid var(--line);
+        border-radius: 3px;
+      }
+
+      .verdict {
+        margin-top: 0.75rem;
+        padding: 0.6rem 0.8rem;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 3px;
+      }
+
+      .verdict-buttons {
+        display: flex;
+        gap: 0.5rem;
+      }
+
+      .verdict-buttons button {
+        flex: 1;
+        font-weight: 600;
+      }
+
+      .history-button.current {
+        border-color: var(--ink);
+        font-weight: 700;
+      }
+
+      @media (max-width: 1100px) {
+        .compare-columns {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+    <script type="module" src="/static/compare.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>compare &amp; label</h1>
+      <p class="target">labelling as <code id="labeller">…</code></p>
+      <p class="target"><a href="/">← back to the console</a></p>
+    </header>
+
+    <div class="layout">
+      <section class="controls" aria-label="Rubric">
+        <!-- The rubric the judge is given, served from `quality.rubrics` rather than copied here.
+             The human must answer the same question the judge answers, or an agreement rate
+             between them is a comparison of two different questions. -->
+        <h2>the rubric</h2>
+        <pre class="rubric" id="rubric">…</pre>
+
+        <section class="history" aria-label="Pairs">
+          <h2>pairs</h2>
+          <ul id="pair-list"></ul>
+        </section>
+      </section>
+
+      <section class="results">
+        <div class="run-header" id="pair-header">
+          <div class="run-field">
+            <span class="key">progress</span><span class="value" id="progress-count">—</span>
+          </div>
+          <div class="run-field">
+            <span class="key">asset</span><span class="value" id="pair-asset">—</span>
+          </div>
+          <div class="run-field">
+            <span class="key">event</span><span class="value" id="pair-event">—</span>
+          </div>
+        </div>
+
+        <div id="alert" class="alert" hidden></div>
+
+        <!-- Neutral headings, deliberately. "new"/"baseline" or "A"/"B" would tell the human which
+             side is the output under test, and the label would then measure loyalty rather than
+             preference — which is the whole reason the presentation order is swapped at all. -->
+        <div class="compare-columns" id="candidates" hidden>
+          <section class="pane candidate" id="candidate-first" data-position="first">
+            <header class="pane-head"><h2>Left</h2></header>
+            <div class="pane-body" data-role="body"></div>
+          </section>
+          <section class="pane candidate" id="candidate-second" data-position="second">
+            <header class="pane-head"><h2>Right</h2></header>
+            <div class="pane-body" data-role="body"></div>
+          </section>
+        </div>
+
+        <form class="verdict" id="verdict-form" autocomplete="off" hidden>
+          <label class="field"
+            >why? (optional, but the disagreement report is only useful when you say why)
+            <textarea id="reason" rows="2" placeholder="e.g. the last call is more urgent"></textarea>
+          </label>
+          <div class="verdict-buttons">
+            <button type="button" id="choose-first">Left better</button>
+            <button type="button" id="choose-second">Right better</button>
+            <!-- Ties are recorded, not avoided: they are excluded from the agreement rate, and a
+                 human forced to pick when they genuinely cannot tell injects noise into the very
+                 number this exists to produce. -->
+            <button type="button" id="choose-tie">Tie — I cannot tell</button>
+          </div>
+        </form>
+
+        <p class="empty" id="empty" hidden></p>
+      </section>
+    </div>
+  </body>
+</html>
