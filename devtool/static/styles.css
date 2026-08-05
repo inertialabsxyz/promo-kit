@@ -323,6 +323,7 @@ button {
 
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   margin-bottom: -1px;
 }
@@ -422,10 +423,12 @@ button {
 /* --- social --------------------------------------------------------------------------------- */
 
 /* One platform per column while there is room for it: the variants are compared across platforms,
-   not read top to bottom. */
+   not read top to bottom. The `min()` is load-bearing — a bare `minmax(24rem, …)` is a floor the
+   column cannot go under, so on a narrow screen it pushes the whole page wider instead of
+   stacking. */
 [data-asset="social"] .pane-body {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
   gap: 0 1.5rem;
   align-items: start;
 }

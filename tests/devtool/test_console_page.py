@@ -356,6 +356,23 @@ def test_a_long_unbroken_failure_message_stays_inside_its_pane(
 
 
 @requires_chromium
+@pytest.mark.parametrize("width", [320, 375, 700])
+def test_the_asset_tabs_stack_rather_than_widening_a_narrow_page(
+    page: Page, console: str, width: int
+) -> None:
+    # Regression: the tab strip and the social pane's platform columns each carried a hard minimum
+    # width, and a grid track that cannot shrink pushes its way out through the layout — the page
+    # grew a horizontal scrollbar below ~410px instead of stacking (styles.css narrow-screen rule).
+    page.set_viewport_size({"width": width, "height": 800})
+
+    _generate(page, console)
+
+    assert not page.evaluate(
+        "document.documentElement.scrollWidth > document.documentElement.clientWidth"
+    ), f"the asset tabs widened the page at {width}px"
+
+
+@requires_chromium
 def test_regenerating_one_asset_posts_the_hint_and_replaces_only_that_pane(
     page: Page, console: str, fake: FakeClient
 ) -> None:
