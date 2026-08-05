@@ -352,7 +352,14 @@ def _status_cell(record: RunRecord) -> str:
 
 
 def _message_for(record: RunRecord, name: str) -> str:
-    asset = record.response if record.asset is not None else record.response.get("assets", {})[name]
+    asset: Any
+    if record.asset is not None:
+        asset = record.response
+    else:
+        # `asset_statuses` reports a missing asset as an error, so this lookup must tolerate one:
+        # a slot the contract says is there but isn't is a diagnosis to print, not a traceback.
+        assets = record.response.get("assets")
+        asset = assets.get(name) if isinstance(assets, dict) else None
     message = asset.get("message") if isinstance(asset, dict) else None
     return str(message) if message else "no message"
 

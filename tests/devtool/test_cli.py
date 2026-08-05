@@ -306,6 +306,20 @@ def test_non_2xx_prints_the_status_and_the_details_and_exits_one(
     assert "field required" in out
 
 
+def test_a_response_missing_an_asset_slot_reports_it_rather_than_crashing(
+    store: Path, fake_client: FakeClient, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Contract drift is what the console exists to surface (the client logs it rather than
+    # raising), so a missing slot must come out as a printed diagnosis and exit 1.
+    fake_client.body = {"assets": {name: {"status": "ok"} for name in ("social", "poster")}}
+
+    assert cli.main(["run", "--event-id", "jazz-night-full"]) == 1
+
+    out = capsys.readouterr().out
+    assert "landing:error" in out and "email:error" in out
+    assert "email returned error — no message" in out
+
+
 def test_unreachable_service_reports_the_base_url_and_exits_one(
     store: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
