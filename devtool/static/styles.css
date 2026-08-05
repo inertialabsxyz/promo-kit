@@ -208,6 +208,7 @@ button {
 .alert-title {
   margin: 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .alert .details {
@@ -215,6 +216,7 @@ button {
   padding-left: 1.1rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.8rem;
+  overflow-wrap: anywhere;
 }
 
 .alert-body {
@@ -274,11 +276,14 @@ button {
   border-radius: 3px;
 }
 
+/* A generator's message is often a path or a key with no spaces in it, so it has to be allowed to
+   break anywhere — otherwise one long token paints out of the pane and widens the page. */
 .message {
   margin: 0.5rem 0 0;
   color: var(--bad);
   font-size: 0.8rem;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .pane-body {

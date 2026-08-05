@@ -292,6 +292,27 @@ def test_a_failed_poster_keeps_its_pane_and_shows_why(
 
 
 @requires_chromium
+def test_a_long_unbroken_failure_message_stays_inside_its_pane(
+    page: Page, console: str, fake: FakeClient
+) -> None:
+    # Regression: a generator's message is often a path or a key with no spaces in it, and one
+    # long token used to paint straight out of the pane and widen the whole page.
+    kit = deepcopy(KIT)
+    kit["assets"]["email"] = {
+        "status": "error",
+        "message": "no cassette for this request at tests/eval/cassettes/email/"
+        + "5d263e517661b9694aa265caef97146fb200cd28339602b12b7b4089b0caa90a.json",
+    }
+    fake.kit = kit
+
+    _generate(page, console)
+
+    assert not page.evaluate(
+        "document.documentElement.scrollWidth > document.documentElement.clientWidth"
+    ), "a long message widened the page"
+
+
+@requires_chromium
 def test_regenerating_one_asset_posts_the_hint_and_replaces_only_that_pane(
     page: Page, console: str, fake: FakeClient
 ) -> None:
