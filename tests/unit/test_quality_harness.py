@@ -8,12 +8,16 @@ substituted, and what is asserted is the harness's own logic.
 
 from __future__ import annotations
 
+import asyncio
 import math
+from pathlib import Path
 from typing import Any
 
 import pytest
+from devtool.models import PreferenceLabel, comparison_id_for
 
-from quality import baseline, gate
+from devtool import labels
+from quality import agreement, baseline, gate
 from quality.judge import (
     Comparison,
     Verdict,
@@ -282,3 +286,187 @@ def test_a_run_that_decided_nothing_fails_rather_than_passing_vacuously() -> Non
     # All ties means the steer was never shown to do anything; reporting that as success would be
     # the harness lying by omission.
     assert not gate.evaluate_directional(_verdicts("t" * 10)).passed
+
+
+# --- Judge agreement with the humans (`make eval-agreement`) -----------------------------------
+#
+# The live half is run by hand, exactly as `calibrate.py` is. What is offline-testable is the part
+# that decides anything: the rate, the tie accounting, and the empty case. The judge is scripted.
+
+
+class ScriptedJudge:
+    """Answers in the order it was given, recording what it was asked."""
+
+    def __init__(self, winners: str) -> None:
+        self._winners = list(winners)
+        self.asked: list[Comparison] = []
+
+    async def compare(self, rubric: str, comparison: Comparison) -> Verdict:
+        self.asked.append(comparison)
+        winner = {"a": "a", "b": "b", "t": "tie"}[self._winners[len(self.asked) - 1]]
+        return Verdict(
+            comparison_id=comparison.id,
+            winner=winner,  # type: ignore[arg-type]
+            reason="scripted",
+            swapped=presents_swapped(comparison.id),
+        )
+
+
+def _preference(
+    winner: str, candidate_a: str = "AAA", candidate_b: str = "BBB", reason: str = "clearer"
+) -> PreferenceLabel:
+    comparison_id = comparison_id_for("social", "jazz-night-full", candidate_a, candidate_b)
+    return PreferenceLabel(
+        comparison_id=comparison_id,
+        asset="social",
+        event_id="jazz-night-full",
+        context="These are both social copy for that event.",
+        candidate_a=candidate_a,
+        candidate_b=candidate_b,
+        source_a="run:r-0001",
+        source_b="baseline",
+        winner=winner,  # type: ignore[arg-type]
+        reason=reason,
+        swapped=presents_swapped(comparison_id),
+        labeller="andy",
+        labelled_at="2026-08-05T10:00:00+00:00",
+    )
+
+
+def _judged(pattern: str) -> list[tuple[PreferenceLabel, Verdict]]:
+    """``pattern`` is character pairs: the human's answer then the judge's, ``a``/``b``/``t``."""
+    mapping = {"a": "a", "b": "b", "t": "tie"}
+    pairs = [pattern[i : i + 2] for i in range(0, len(pattern), 2)]
+    return [
+        (
+            _preference(mapping[human], candidate_a=f"A{i}"),
+            Verdict(
+                comparison_id=f"c{i}",
+                winner=mapping[judge],  # type: ignore[arg-type]
+                reason="scripted",
+                swapped=False,
+            ),
+        )
+        for i, (human, judge) in enumerate(pairs)
+    ]
+
+
+def test_the_agreement_rate_counts_only_pairs_where_both_sides_chose() -> None:
+    result = agreement.evaluate(_judged("aa" + "bb" + "ab"))
+    assert (result.decided, result.agreed) == (3, 2)
+    assert result.rate == pytest.approx(2 / 3)
+
+
+def test_ties_are_excluded_from_the_rate_and_counted_apart() -> None:
+    """A tie is one side saying it cannot distinguish the two — not half an agreement.
+
+    Splitting them would drag the rate toward the middle and hide both the case where the judge
+    invents a preference a human could not see and the case where it is simply blunt.
+    """
+    result = agreement.evaluate(_judged("aa" + "ta" + "at" + "tt"))
+
+    assert (result.decided, result.agreed) == (1, 1)
+    assert result.rate == 1.0
+    assert result.human_tie_judge_decided == 1
+    assert result.judge_tie_human_decided == 1
+    # Agreeing on a tie is neither a win nor a disagreement; it just is not a decided pair.
+    assert result.labels == 4
+
+
+def test_the_threshold_is_exact_at_its_boundary() -> None:
+    assert agreement.evaluate(_judged("aa" * 7 + "ab" * 3)).passed  # exactly 70%
+    assert not agreement.evaluate(_judged("aa" * 69 + "ab" * 31)).passed  # 69%
+
+
+def test_a_run_that_decided_nothing_is_not_a_pass() -> None:
+    # The whole point of this report is to make an unchecked judge visible; a confident PASS on a
+    # comparison never made would do the opposite.
+    assert not agreement.evaluate(_judged("tt" * 5)).passed
+    assert not agreement.evaluate([]).passed
+
+
+def test_every_disagreement_carries_both_verdicts_and_both_reasons() -> None:
+    """The disagreement list is the actual product.
+
+    A rate says there is a problem; only the human's note beside the judge's reason says whether
+    the judge or the rubric is the thing that is wrong.
+    """
+    result = agreement.evaluate(_judged("ab"))
+    [bad] = result.disagreements
+
+    assert (bad.human_winner, bad.judge_winner) == ("a", "b")
+    assert (bad.human_reason, bad.judge_reason) == ("clearer", "scripted")
+
+    printed = agreement.report(result)
+    assert "social:jazz-night-full" in printed
+    assert "clearer" in printed and "scripted" in printed
+    assert "FAIL" in printed
+
+
+def test_the_judge_is_asked_the_pair_the_human_was_shown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rebuilt from the label's own id, so both answers come back out of the same order.
+
+    Presentation order is a hash of the comparison id. Handing the judge a fresh id would reshuffle
+    it, and comparing the two answers would then be comparing positions rather than preferences.
+    """
+    monkeypatch.setattr(labels, "LABELS_PATH", tmp_path / "labels.jsonl")
+    stored = _preference("a")
+    labels.append(stored)
+
+    judge = ScriptedJudge("a")
+    assert asyncio.run(agreement.run(judge)) == 0
+
+    [asked] = judge.asked
+    assert asked.id == stored.comparison_id
+    assert (asked.candidate_a, asked.candidate_b) == (stored.candidate_a, stored.candidate_b)
+    assert asked.context == stored.context
+
+
+def test_a_re_label_is_judged_once_with_the_last_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(labels, "LABELS_PATH", tmp_path / "labels.jsonl")
+    labels.append(_preference("a", reason="first thoughts"))
+    labels.append(_preference("b", reason="on reflection"))
+
+    judge = ScriptedJudge("a")
+    exit_code = asyncio.run(agreement.run(judge))
+
+    assert len(judge.asked) == 1
+    assert exit_code == 1
+    printed = capsys.readouterr().out
+    assert "(1 labels)" in printed
+    assert "on reflection" in printed
+    assert "first thoughts" not in printed
+
+
+def test_limit_bounds_a_first_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(labels, "LABELS_PATH", tmp_path / "labels.jsonl")
+    for i in range(4):
+        labels.append(_preference("a", candidate_a=f"A{i}"))
+
+    judge = ScriptedJudge("aaaa")
+    assert asyncio.run(agreement.run(judge, limit=2)) == 0
+    assert len(judge.asked) == 2
+
+
+def test_no_labels_reports_nothing_to_check_rather_than_a_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A fresh clone. An unchecked judge is exactly the state this report exists to make visible, so
+    # it must not be dressed up as a clean run.
+    monkeypatch.setattr(labels, "LABELS_PATH", tmp_path / "labels.jsonl")
+    judge = ScriptedJudge("")
+
+    exit_code = asyncio.run(agreement.run(judge))
+
+    assert exit_code == 1
+    assert not judge.asked
+    assert "nothing to check" in capsys.readouterr().out
+
+
+def test_the_limit_flag_is_parsed_from_the_command_line() -> None:
+    assert agreement.parse_args(["--limit", "5"]) == 5
+    assert agreement.parse_args([]) is None
