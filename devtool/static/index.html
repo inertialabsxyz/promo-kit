@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>promo-kit dev console</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+    <script type="module" src="/static/app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>promo-kit dev console</h1>
+      <p class="target">driving <code id="base-url">…</code></p>
+    </header>
+
+    <div class="layout">
+      <section class="controls" aria-label="Event">
+        <form id="event-form" autocomplete="off">
+          <label class="field"
+            >preset
+            <select id="preset">
+              <option value="">— ad hoc event —</option>
+            </select>
+          </label>
+
+          <label class="field">title <input type="text" id="title" /></label>
+          <label class="field"
+            >description <textarea id="description" rows="4"></textarea>
+          </label>
+          <label class="field">imageUrl <input type="text" id="imageUrl" /></label>
+          <label class="field">category <input type="text" id="category" /></label>
+          <label class="field">eventDate <input type="text" id="eventDate" /></label>
+          <label class="field">venue <input type="text" id="venue" /></label>
+          <label class="field">price <input type="text" id="price" /></label>
+
+          <fieldset class="platforms">
+            <legend>platforms</legend>
+            <label
+              ><input type="checkbox" name="platform" value="instagram" checked />
+              instagram</label
+            >
+            <label><input type="checkbox" name="platform" value="x" checked /> x</label>
+          </fieldset>
+
+          <label class="field"
+            >brandVoiceExamples (one per line)
+            <textarea id="brandVoiceExamples" rows="3"></textarea>
+          </label>
+
+          <button type="submit" id="run">Generate promo kit</button>
+        </form>
+
+        <section class="history" aria-label="Run history">
+          <h2>run history</h2>
+          <ul id="history-list"></ul>
+        </section>
+      </section>
+
+      <section class="results">
+        <!-- The correlation id is the prominent field: the service does not echo one back, so it
+             is the only handle tying what is on screen to its line in the service log. -->
+        <div id="run-header" class="run-header" hidden>
+          <div class="run-field">
+            <span class="key">run</span><span class="value" id="run-id">—</span>
+          </div>
+          <div class="run-field correlation">
+            <span class="key">correlation id</span
+            ><span class="value" id="correlation-id">—</span>
+          </div>
+          <div class="run-field">
+            <span class="key">status</span><span class="value" id="status-code">—</span>
+          </div>
+          <div class="run-field">
+            <span class="key">duration</span><span class="value" id="duration">—</span>
+          </div>
+        </div>
+
+        <div id="alert" class="alert" hidden></div>
+
+        <!-- All four panes are always present. A failed asset keeps its slot: seeing which one
+             failed is the point of the page (FR-9). -->
+        <div class="panes">
+          <section class="pane" id="pane-social" data-asset="social">
+            <header class="pane-head">
+              <h2>social</h2>
+              <span class="status" data-role="status">—</span>
+            </header>
+            <p class="message" data-role="message" hidden></p>
+            <div class="pane-body" data-role="body"></div>
+            <form class="regen" data-role="regen">
+              <input
+                type="text"
+                data-role="hint"
+                aria-label="social steering hint"
+                placeholder="steering hint"
+              />
+              <button type="submit" data-role="regen-button">regenerate</button>
+            </form>
+          </section>
+
+          <section class="pane" id="pane-poster" data-asset="poster">
+            <header class="pane-head">
+              <h2>poster</h2>
+              <span class="status" data-role="status">—</span>
+            </header>
+            <p class="message" data-role="message" hidden></p>
+            <div class="pane-body" data-role="body"></div>
+            <form class="regen" data-role="regen">
+              <input
+                type="text"
+                data-role="hint"
+                aria-label="poster steering hint"
+                placeholder="steering hint"
+              />
+              <button type="submit" data-role="regen-button">regenerate</button>
+            </form>
+          </section>
+
+          <section class="pane" id="pane-landing" data-asset="landing">
+            <header class="pane-head">
+              <h2>landing</h2>
+              <span class="status" data-role="status">—</span>
+            </header>
+            <p class="message" data-role="message" hidden></p>
+            <div class="pane-body" data-role="body"></div>
+            <form class="regen" data-role="regen">
+              <input
+                type="text"
+                data-role="hint"
+                aria-label="landing steering hint"
+                placeholder="steering hint"
+              />
+              <button type="submit" data-role="regen-button">regenerate</button>
+            </form>
+          </section>
+
+          <section class="pane" id="pane-email" data-asset="email">
+            <header class="pane-head">
+              <h2>email</h2>
+              <span class="status" data-role="status">—</span>
+            </header>
+            <p class="message" data-role="message" hidden></p>
+            <div class="pane-body" data-role="body"></div>
+            <form class="regen" data-role="regen">
+              <input
+                type="text"
+                data-role="hint"
+                aria-label="email steering hint"
+                placeholder="steering hint"
+              />
+              <button type="submit" data-role="regen-button">regenerate</button>
+            </form>
+          </section>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

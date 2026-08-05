@@ -1,0 +1,415 @@
+/* A dev tool, not a product: legibility over polish. The only things worth styling loudly are the
+   ones a developer is looking for — a failed asset and an over-limit caption. */
+
+:root {
+  --ink: #1b1b1f;
+  --muted: #5c5f66;
+  --line: #d5d7dd;
+  --paper: #fbfbfc;
+  --ok: #17692f;
+  --bad: #b3261e;
+  --bad-tint: #fdeceb;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0 1rem 2rem;
+  font: 14px/1.45 ui-sans-serif, system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+h1 {
+  font-size: 1.1rem;
+  margin: 0;
+}
+
+h2 {
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+h3 {
+  font-size: 0.8rem;
+  margin: 0.75rem 0 0.25rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+h4 {
+  font-size: 0.75rem;
+  margin: 0.5rem 0 0.15rem;
+  color: var(--muted);
+}
+
+code,
+pre,
+.value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.topbar {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.target {
+  margin: 0;
+  color: var(--muted);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) 1fr;
+  gap: 1rem;
+  padding-top: 1rem;
+  align-items: start;
+}
+
+/* --- the form ------------------------------------------------------------------------------- */
+
+form .field {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+input[type="text"],
+textarea,
+select {
+  display: block;
+  width: 100%;
+  margin-top: 0.15rem;
+  padding: 0.3rem;
+  font: inherit;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+textarea {
+  resize: vertical;
+}
+
+.platforms {
+  margin: 0 0 0.75rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.platforms label {
+  margin-right: 0.75rem;
+}
+
+.platforms input {
+  width: auto;
+}
+
+button {
+  font: inherit;
+  padding: 0.35rem 0.7rem;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+#run {
+  width: 100%;
+  font-weight: 600;
+}
+
+/* --- run history ---------------------------------------------------------------------------- */
+
+.history {
+  margin-top: 1.25rem;
+}
+
+#history-list {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.history-button {
+  width: 100%;
+  margin-bottom: 0.2rem;
+  text-align: left;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+}
+
+/* --- run header ----------------------------------------------------------------------------- */
+
+.run-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: #fff;
+}
+
+.run-field {
+  display: flex;
+  flex-direction: column;
+}
+
+.key {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+/* The service never echoes a correlation id back, so this is the only handle onto the log line. */
+.correlation .value {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.value.bad {
+  color: var(--bad);
+  font-weight: 700;
+}
+
+/* --- alerts --------------------------------------------------------------------------------- */
+
+.alert {
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--bad);
+  border-radius: 3px;
+  background: var(--bad-tint);
+  color: var(--bad);
+}
+
+.alert-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.alert .details {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+}
+
+.alert-body {
+  margin: 0.4rem 0 0;
+  white-space: pre-wrap;
+  font-size: 0.75rem;
+}
+
+/* --- the four panes ------------------------------------------------------------------------- */
+
+.panes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: #fff;
+}
+
+.pane.failed {
+  border-color: var(--bad);
+  background: var(--bad-tint);
+}
+
+.pane-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.status {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.status[data-status="ok"] {
+  color: var(--ok);
+}
+
+.status[data-status="error"] {
+  padding: 0.05rem 0.35rem;
+  color: #fff;
+  font-weight: 700;
+  background: var(--bad);
+  border-radius: 3px;
+}
+
+.message {
+  margin: 0.5rem 0 0;
+  color: var(--bad);
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+}
+
+.pane-body {
+  flex: 1;
+  min-width: 0;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.empty {
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* --- social --------------------------------------------------------------------------------- */
+
+.platform-name {
+  color: var(--ink);
+}
+
+.variant {
+  padding-bottom: 0.4rem;
+  border-bottom: 1px dotted var(--line);
+}
+
+.variant-text,
+.field-value {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.counts {
+  margin: 0.25rem 0 0;
+  display: flex;
+  gap: 0.6rem;
+}
+
+.count {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+/* Over the platform's EV-2 limit — the thing the counters exist to show. */
+.count.over {
+  padding: 0.05rem 0.3rem;
+  color: #fff;
+  font-weight: 700;
+  background: var(--bad);
+  border-radius: 3px;
+}
+
+/* --- poster --------------------------------------------------------------------------------- */
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0.4rem 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.poster-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+}
+
+/* --- landing + email ------------------------------------------------------------------------ */
+
+.rendered-html {
+  width: 100%;
+  height: 260px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.raw-source,
+.json-ld {
+  margin: 0;
+  padding: 0.4rem;
+  max-height: 260px;
+  overflow: auto;
+  font-size: 0.7rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f3f4f6;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.toggle {
+  padding: 0 0.35rem;
+  font-size: 0.65rem;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* --- regenerate ----------------------------------------------------------------------------- */
+
+.regen {
+  display: flex;
+  gap: 0.3rem;
+  margin-top: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.regen input {
+  min-width: 0;
+  flex: 1;
+  padding: 0.25rem;
+  font: inherit;
+  font-size: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.regen button {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+/* Narrow screens: one column throughout. */
+@media (max-width: 1100px) {
+  .layout,
+  .panes {
+    grid-template-columns: 1fr;
+  }
+}

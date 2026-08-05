@@ -1,0 +1,404 @@
+"""Browser tests for the console's inspect page (``prompts/devtool/README.md`` §1, job 1).
+
+The page is the deliverable, so it is tested the way it is used: a real browser against a real
+``create_console_app()``, with the HTTP client dependency replaced by a fake that answers with a
+fixed, hand-written kit. No network, no LLM, no running service.
+
+Playwright/Chromium is already a repo dependency driven inside ``make check`` by
+``tests/integration/test_poster.py``; if Chromium is missing the browser tests skip with the same
+actionable message rather than failing.
+"""
+
+from __future__ import annotations
+
+import struct
+import threading
+import time
+import zlib
+from base64 import b64encode
+from collections.abc import Iterator
+from contextlib import contextmanager
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+import pytest
+import uvicorn
+from devtool.client import ConsoleResponse
+from fastapi import FastAPI
+from playwright.sync_api import Page, expect, sync_playwright
+
+from devtool import runs, server
+
+STATIC_DIR = Path(__file__).resolve().parents[2] / "devtool" / "static"
+
+SKIP_REASON = "Chromium not installed — run `uv run playwright install chromium` (make install)"
+
+
+def _chromium_ready() -> bool:
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            browser.close()
+        return True
+    except Exception:
+        return False
+
+
+# Only the browser tests need Chromium; the source-level guards below must run regardless.
+requires_chromium = pytest.mark.skipif(not _chromium_ready(), reason=SKIP_REASON)
+
+POSTER_WIDTH, POSTER_HEIGHT = 108, 135
+
+
+def _png(width: int, height: int) -> bytes:
+    """A solid magenta PNG of the given size — enough for the page to report its dimensions."""
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)  # 8-bit truecolour
+    rows = b"".join(b"\x00" + b"\xff\x00\xff" * width for _ in range(height))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
+POSTER_DATA_URL = "data:image/png;base64," + b64encode(_png(POSTER_WIDTH, POSTER_HEIGHT)).decode()
+
+INSTAGRAM_ANNOUNCE = "Jazz is back at the Old Mill. #jazz #livemusic"
+# 281 characters: one over X's EV-2 limit, which the page must mark.
+X_ANNOUNCE = "x" * 281
+LANDING_BODY_HTML = "<h1>Jazz Night</h1><p>An intimate evening of live jazz.</p>"
+EMAIL_BODY_HTML = "<h1>Jazz Night</h1><p>Doors at 7pm.</p><p><a href='#'>Unsubscribe</a></p>"
+
+# Variants deliberately out of order: the page sorts announce → mid → lastcall.
+KIT: dict[str, Any] = {
+    "generatedAt": "2026-08-05T10:00:00Z",
+    "assets": {
+        "social": {
+            "status": "ok",
+            "variants": [
+                {"variant": "lastcall", "platform": "instagram", "text": "Last few tickets!"},
+                {"variant": "announce", "platform": "instagram", "text": INSTAGRAM_ANNOUNCE},
+                {"variant": "mid", "platform": "instagram", "text": "Two weeks to go."},
+                {"variant": "announce", "platform": "x", "text": X_ANNOUNCE},
+            ],
+            "message": None,
+        },
+        "poster": {
+            "status": "ok",
+            "imageUrl": POSTER_DATA_URL,
+            "templateId": "default",
+            "message": None,
+        },
+        "landing": {
+            "status": "ok",
+            "metaTitle": "Jazz Night at the Old Mill",
+            "metaDescription": "An intimate evening of live jazz.",
+            "bodyHtml": LANDING_BODY_HTML,
+            "jsonLd": {"@type": "Event", "name": "Jazz Night at the Old Mill"},
+            "message": None,
+        },
+        "email": {
+            "status": "ok",
+            "subject": "Jazz Night — Saturday",
+            "bodyHtml": EMAIL_BODY_HTML,
+            "message": None,
+        },
+    },
+}
+
+REGENERATED_TEXT = "Bring your dancing shoes — jazz at the Old Mill!"
+
+# `POST /promokit/regenerate` returns one asset, not a kit.
+REGENERATED_SOCIAL: dict[str, Any] = {
+    "status": "ok",
+    "variants": [{"variant": "announce", "platform": "instagram", "text": REGENERATED_TEXT}],
+    "message": None,
+}
+
+POSTER_FAILURE = "poster render timed out after 45.0s"
+
+
+def kit_with_failed_poster() -> dict[str, Any]:
+    kit = deepcopy(KIT)
+    kit["assets"]["poster"] = {
+        "status": "error",
+        "imageUrl": None,
+        "templateId": None,
+        "message": POSTER_FAILURE,
+    }
+    return kit
+
+
+class FakeClient:
+    """Answers with fixed bodies and records what the console asked for."""
+
+    def __init__(self) -> None:
+        self.kit: Any = deepcopy(KIT)
+        self.regenerated: Any = deepcopy(REGENERATED_SOCIAL)
+        self.status_code = 200
+        self.calls: list[tuple[str, dict[str, Any], str]] = []
+
+    async def promokit(self, payload: dict[str, Any], correlation_id: str) -> ConsoleResponse:
+        self.calls.append(("promokit", payload, correlation_id))
+        return ConsoleResponse(self.status_code, self.kit, 0.25)
+
+    async def regenerate(self, payload: dict[str, Any], correlation_id: str) -> ConsoleResponse:
+        self.calls.append(("regenerate", payload, correlation_id))
+        return ConsoleResponse(self.status_code, self.regenerated, 0.25)
+
+
+@contextmanager
+def _serving(app: FastAPI) -> Iterator[str]:
+    """Run the console on a loopback port for the browser to talk to."""
+    http = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
+    thread = threading.Thread(target=http.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 15
+    while not http.started and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert http.started, "the console server did not start"
+    try:
+        yield f"http://127.0.0.1:{http.servers[0].sockets[0].getsockname()[1]}"
+    finally:
+        http.should_exit = True
+        thread.join(timeout=15)
+
+
+@pytest.fixture
+def fake() -> FakeClient:
+    return FakeClient()
+
+
+@pytest.fixture
+def console(fake: FakeClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    monkeypatch.setattr(runs, "RUNS_DIR", tmp_path)
+    monkeypatch.setenv("PROMOKIT_CONSOLE_BASE_URL", "http://127.0.0.1:8000")
+    app = server.create_console_app()
+    app.dependency_overrides[server.get_client] = lambda: fake
+    with _serving(app) as base_url:
+        yield base_url
+
+
+@pytest.fixture
+def page() -> Iterator[Page]:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            yield browser.new_page()
+        finally:
+            browser.close()
+
+
+def _generate(page: Page, console: str) -> None:
+    """Load the page and run the fixed kit through it."""
+    page.goto(console)
+    page.click("#run")
+    page.wait_for_selector("#run-header:not([hidden])")
+
+
+@requires_chromium
+def test_choosing_a_preset_fills_the_form(page: Page, console: str) -> None:
+    page.goto(console)
+    page.select_option("#preset", "jazz-night-full")
+
+    expect(page.locator("#title")).to_have_value("Jazz Night at the Old Mill")
+    expect(page.locator("#venue")).to_have_value("The Old Mill, Riverside Hall")
+
+
+@requires_chromium
+def test_all_four_panes_render_with_their_own_status(page: Page, console: str) -> None:
+    _generate(page, console)
+
+    for asset in ("social", "poster", "landing", "email"):
+        expect(page.locator(f"#pane-{asset}")).to_be_visible()
+        expect(page.locator(f"#pane-{asset} [data-role='status']")).to_have_text("ok")
+
+
+@requires_chromium
+def test_run_header_shows_the_correlation_id_and_timings(page: Page, console: str) -> None:
+    _generate(page, console)
+
+    expect(page.locator("#run-id")).to_have_text("r-0001")
+    expect(page.locator("#correlation-id")).to_have_text("console-r-0001")
+    expect(page.locator("#status-code")).to_have_text("200")
+    expect(page.locator("#duration")).to_have_text("0.25s")
+
+
+@requires_chromium
+def test_social_variants_are_grouped_and_ordered_announce_mid_lastcall(
+    page: Page, console: str
+) -> None:
+    _generate(page, console)
+
+    order = page.locator("#pane-social [data-platform='instagram'] .variant-name")
+    assert order.all_text_contents() == ["announce", "mid", "lastcall"]
+
+
+@requires_chromium
+def test_each_caption_is_counted_against_its_own_platform_limit(page: Page, console: str) -> None:
+    _generate(page, console)
+
+    instagram = page.locator(
+        "#pane-social .variant[data-platform='instagram'][data-variant='announce'] "
+        "[data-count='chars']"
+    )
+    expect(instagram).to_have_text(f"{len(INSTAGRAM_ANNOUNCE)}/2200 chars")
+    assert instagram.get_attribute("data-over") is None
+
+    # 281 against X's 280: the over-limit marking is what an EV-2 breach looks like on the page.
+    over = page.locator(
+        "#pane-social .variant[data-platform='x'][data-variant='announce'] [data-count='chars']"
+    )
+    expect(over).to_have_text("281/280 chars")
+    assert over.get_attribute("data-over") == "true"
+    assert "over" in (over.get_attribute("class") or "")
+
+
+@requires_chromium
+def test_poster_pane_shows_the_png_and_the_size_it_rendered_at(page: Page, console: str) -> None:
+    _generate(page, console)
+
+    image = page.locator("#pane-poster img.poster-image")
+    source = image.get_attribute("src") or ""
+    assert source.startswith("data:image/png;base64,")
+
+    expect(page.locator("#pane-poster [data-role='dimensions']")).to_have_text(
+        f"{POSTER_WIDTH}×{POSTER_HEIGHT}px"
+    )
+    expect(page.locator("#pane-poster .template")).to_have_text("template default")
+
+
+@requires_chromium
+def test_a_failed_poster_keeps_its_pane_and_shows_why(
+    page: Page, console: str, fake: FakeClient
+) -> None:
+    # EV-7 fail-soft, seen from the UI: one asset errors, the other three still arrive, and the
+    # failure never collapses out of the layout.
+    fake.kit = kit_with_failed_poster()
+
+    _generate(page, console)
+
+    expect(page.locator("#pane-poster")).to_be_visible()
+    expect(page.locator("#pane-poster [data-role='status']")).to_have_text("error")
+    expect(page.locator("#pane-poster [data-role='message']")).to_have_text(POSTER_FAILURE)
+    for asset in ("social", "landing", "email"):
+        expect(page.locator(f"#pane-{asset} [data-role='status']")).to_have_text("ok")
+
+
+@requires_chromium
+def test_regenerating_one_asset_posts_the_hint_and_replaces_only_that_pane(
+    page: Page, console: str, fake: FakeClient
+) -> None:
+    _generate(page, console)
+    email_before = page.locator("#pane-email [data-role='body']").inner_text()
+
+    page.fill("#pane-social [data-role='hint']", "much more playful")
+    page.click("#pane-social [data-role='regen-button']")
+
+    expect(page.locator("#pane-social .variant-text").first).to_have_text(REGENERATED_TEXT)
+
+    regenerations = [call for call in fake.calls if call[0] == "regenerate"]
+    assert len(regenerations) == 1
+    payload = regenerations[0][1]
+    assert payload["asset"] == "social"
+    assert payload["options"]["tweakHint"] == "much more playful"
+
+    assert page.locator("#pane-email [data-role='body']").inner_text() == email_before
+    expect(page.locator("#pane-poster img.poster-image")).to_have_count(1)
+    # The steering run is a run of its own, so it joins the history with its own correlation id.
+    expect(page.locator("#history-list .history-button").first).to_contain_text("r-0002")
+    expect(page.locator("#correlation-id")).to_have_text("console-r-0002")
+
+
+@requires_chromium
+@pytest.mark.parametrize("pane", ["landing", "email"])
+def test_generated_html_renders_only_in_a_script_free_sandboxed_iframe(
+    page: Page, console: str, pane: str
+) -> None:
+    _generate(page, console)
+
+    frame = page.locator(f"#pane-{pane} iframe.rendered-html")
+    expect(frame).to_have_count(1)
+    sandbox = frame.get_attribute("sandbox")
+    assert sandbox is not None, "generated HTML must be sandboxed"
+    assert "allow-scripts" not in sandbox
+    assert frame.get_attribute("srcdoc")
+
+    # The markup never entered this document — it would have brought an <h1> with it.
+    expect(page.locator(f"#pane-{pane} h1")).to_have_count(0)
+
+
+@requires_chromium
+def test_the_raw_source_toggle_shows_the_markup_as_text(page: Page, console: str) -> None:
+    _generate(page, console)
+
+    page.click("#pane-email .html-block .toggle")
+
+    raw = page.locator("#pane-email .raw-source")
+    expect(raw).to_be_visible()
+    assert raw.inner_text() == EMAIL_BODY_HTML
+    expect(page.locator("#pane-email iframe.rendered-html")).to_be_hidden()
+
+
+@requires_chromium
+def test_landing_json_ld_is_pretty_printed(page: Page, console: str) -> None:
+    _generate(page, console)
+
+    printed = page.locator("#pane-landing .json-ld").inner_text()
+    assert '"@type": "Event"' in printed
+    assert "\n" in printed
+
+
+@requires_chromium
+def test_a_validation_error_is_shown_with_its_details(
+    page: Page, console: str, fake: FakeClient
+) -> None:
+    fake.status_code = 400
+    fake.kit = {
+        "error": "validation_error",
+        "details": [{"loc": ["body", "event", "title"], "msg": "Field required"}],
+    }
+
+    _generate(page, console)
+
+    alert = page.locator("#alert")
+    expect(alert).to_be_visible()
+    expect(alert).to_contain_text("400 validation_error")
+    expect(alert).to_contain_text("body.event.title — Field required")
+    expect(page.locator("#status-code")).to_have_text("400")
+
+
+@requires_chromium
+def test_a_401_says_the_key_is_missing_or_wrong(page: Page, console: str, fake: FakeClient) -> None:
+    fake.status_code = 401
+    fake.kit = {"detail": "invalid API key"}
+
+    _generate(page, console)
+
+    expect(page.locator("#alert")).to_contain_text("PROMOKIT_API_KEY")
+
+
+@requires_chromium
+def test_a_previous_run_reloads_into_the_panes(page: Page, console: str) -> None:
+    _generate(page, console)
+    page.fill("#pane-social [data-role='hint']", "warmer")
+    page.click("#pane-social [data-role='regen-button']")
+    expect(page.locator("#correlation-id")).to_have_text("console-r-0002")
+
+    page.click("#history-list .history-button[data-run-id='r-0001']")
+
+    expect(page.locator("#correlation-id")).to_have_text("console-r-0001")
+    expect(page.locator("#pane-social [data-platform='x'] .variant-text")).to_have_text(X_ANNOUNCE)
+
+
+def test_the_page_never_assigns_markup_into_the_document() -> None:
+    # The security rule from the shared conventions, in enforceable form: every value from the API
+    # is rendered via textContent or a sandboxed iframe.
+    for path in sorted(STATIC_DIR.iterdir()):
+        assert "innerHTML" not in path.read_text(encoding="utf-8"), f"{path.name} assigns markup"

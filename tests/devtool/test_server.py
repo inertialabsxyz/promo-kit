@@ -159,11 +159,12 @@ def test_compare_routes_are_phase_3_stubs(console: TestClient, method: str, path
     assert response.json() == {"error": "not implemented: Phase 3"}
 
 
-def test_index_names_the_phase_that_owns_the_missing_page(console: TestClient) -> None:
+def test_index_serves_the_console_page(console: TestClient) -> None:
+    # Phase 1 asserted a 503 naming Phase 2a here; that page now exists, so the route serves it.
+    # The missing-page path stays covered by the compare page below, which Phase 3 still owns.
     response = console.get("/")
-    assert response.status_code == 503
-    assert "Phase 2a" in response.text
-    assert "index.html" in response.text
+    assert response.status_code == 200
+    assert "promo-kit dev console" in response.text
 
 
 def test_compare_page_names_the_phase_that_owns_it(console: TestClient) -> None:
