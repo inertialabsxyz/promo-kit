@@ -22,8 +22,6 @@ htmlcov/
 .env
 .env.*
 
-# Agent prompts live in a separate private repo (inertialabsxyz org), not here
-prompts/
 
 # Scratch git worktrees the agent harness creates per run; the rest of .claude/ is checked in
 .claude/worktrees/
