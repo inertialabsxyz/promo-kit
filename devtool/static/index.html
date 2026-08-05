@@ -97,14 +97,68 @@
 
         <div id="alert" class="alert" hidden></div>
 
-        <!-- All four panes are always present. A failed asset keeps its slot: seeing which one
-             failed is the point of the page (FR-9). -->
+        <!-- One asset at a time, so the selected one gets the whole width. A failed asset still
+             keeps its slot: every tab carries its own status, so which one failed is readable
+             without opening it (FR-9). -->
+        <div class="tabs" role="tablist" aria-label="assets">
+          <button
+            type="button"
+            class="tab"
+            role="tab"
+            id="tab-social"
+            data-asset="social"
+            aria-controls="pane-social"
+            aria-selected="true"
+          >
+            <span class="tab-name">social</span>
+            <span class="status" data-role="status">—</span>
+          </button>
+          <button
+            type="button"
+            class="tab"
+            role="tab"
+            id="tab-poster"
+            data-asset="poster"
+            aria-controls="pane-poster"
+            aria-selected="false"
+          >
+            <span class="tab-name">poster</span>
+            <span class="status" data-role="status">—</span>
+          </button>
+          <button
+            type="button"
+            class="tab"
+            role="tab"
+            id="tab-landing"
+            data-asset="landing"
+            aria-controls="pane-landing"
+            aria-selected="false"
+          >
+            <span class="tab-name">landing</span>
+            <span class="status" data-role="status">—</span>
+          </button>
+          <button
+            type="button"
+            class="tab"
+            role="tab"
+            id="tab-email"
+            data-asset="email"
+            aria-controls="pane-email"
+            aria-selected="false"
+          >
+            <span class="tab-name">email</span>
+            <span class="status" data-role="status">—</span>
+          </button>
+        </div>
+
         <div class="panes">
-          <section class="pane" id="pane-social" data-asset="social">
-            <header class="pane-head">
-              <h2>social</h2>
-              <span class="status" data-role="status">—</span>
-            </header>
+          <section
+            class="pane"
+            id="pane-social"
+            data-asset="social"
+            role="tabpanel"
+            aria-labelledby="tab-social"
+          >
             <p class="message" data-role="message" hidden></p>
             <div class="pane-body" data-role="body"></div>
             <form class="regen" data-role="regen">
@@ -118,11 +172,14 @@
             </form>
           </section>
 
-          <section class="pane" id="pane-poster" data-asset="poster">
-            <header class="pane-head">
-              <h2>poster</h2>
-              <span class="status" data-role="status">—</span>
-            </header>
+          <section
+            class="pane"
+            id="pane-poster"
+            data-asset="poster"
+            role="tabpanel"
+            aria-labelledby="tab-poster"
+            hidden
+          >
             <p class="message" data-role="message" hidden></p>
             <div class="pane-body" data-role="body"></div>
             <form class="regen" data-role="regen">
@@ -136,11 +193,14 @@
             </form>
           </section>
 
-          <section class="pane" id="pane-landing" data-asset="landing">
-            <header class="pane-head">
-              <h2>landing</h2>
-              <span class="status" data-role="status">—</span>
-            </header>
+          <section
+            class="pane"
+            id="pane-landing"
+            data-asset="landing"
+            role="tabpanel"
+            aria-labelledby="tab-landing"
+            hidden
+          >
             <p class="message" data-role="message" hidden></p>
             <div class="pane-body" data-role="body"></div>
             <form class="regen" data-role="regen">
@@ -154,11 +214,14 @@
             </form>
           </section>
 
-          <section class="pane" id="pane-email" data-asset="email">
-            <header class="pane-head">
-              <h2>email</h2>
-              <span class="status" data-role="status">—</span>
-            </header>
+          <section
+            class="pane"
+            id="pane-email"
+            data-asset="email"
+            role="tabpanel"
+            aria-labelledby="tab-email"
+            hidden
+          >
             <p class="message" data-role="message" hidden></p>
             <div class="pane-body" data-role="body"></div>
             <form class="regen" data-role="regen">

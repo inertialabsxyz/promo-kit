@@ -316,36 +316,66 @@ button {
   font-size: 0.75rem;
 }
 
-/* --- the four panes ------------------------------------------------------------------------- */
+/* --- the four asset tabs -------------------------------------------------------------------- */
 
-.panes {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.75rem;
+/* One asset at a time, so it gets the full width of the results column. Every tab carries its own
+   status badge, so the three that are off screen are still accounted for (FR-9). */
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: -1px;
+}
+
+.tab {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 3px 3px 0 0;
+  border-bottom-color: var(--line);
+  color: var(--muted);
+  background: transparent;
+}
+
+.tab[aria-selected="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  background: #fff;
+  border-bottom-color: #fff;
+}
+
+.tab.failed {
+  border-color: var(--bad);
+  background: var(--bad-tint);
+}
+
+.tab.failed[aria-selected="true"] {
+  border-bottom-color: var(--bad-tint);
+}
+
+.tab-name {
+  font-size: 0.9rem;
 }
 
 .pane {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 0.6rem;
+  padding: 0.8rem;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 0 3px 3px 3px;
   background: #fff;
+}
+
+/* A `hidden` pane must actually stay down — `display: flex` above would otherwise win. */
+.pane[hidden] {
+  display: none;
 }
 
 .pane.failed {
   border-color: var(--bad);
   background: var(--bad-tint);
-}
-
-.pane-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding-bottom: 0.4rem;
-  border-bottom: 1px solid var(--line);
 }
 
 .status {
@@ -380,7 +410,7 @@ button {
 .pane-body {
   flex: 1;
   min-width: 0;
-  max-height: 60vh;
+  max-height: 72vh;
   overflow: auto;
 }
 
@@ -391,8 +421,18 @@ button {
 
 /* --- social --------------------------------------------------------------------------------- */
 
+/* One platform per column while there is room for it: the variants are compared across platforms,
+   not read top to bottom. */
+[data-asset="social"] .pane-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr));
+  gap: 0 1.5rem;
+  align-items: start;
+}
+
 .platform-name {
   color: var(--ink);
+  margin-top: 0;
 }
 
 .variant {
@@ -440,9 +480,12 @@ button {
   color: var(--muted);
 }
 
+/* Shown at its own size up to the space available, never blown up past it: the point of the pane is
+   reading the poster's own text, and an upscaled PNG misrepresents how it actually rendered. */
 .poster-image {
   display: block;
-  width: 100%;
+  max-width: 100%;
+  max-height: 64vh;
   height: auto;
   border: 1px solid var(--line);
 }
@@ -451,7 +494,7 @@ button {
 
 .rendered-html {
   width: 100%;
-  height: 260px;
+  height: 45vh;
   border: 1px solid var(--line);
   background: #fff;
 }
@@ -460,7 +503,7 @@ button {
 .json-ld {
   margin: 0;
   padding: 0.4rem;
-  max-height: 260px;
+  max-height: 45vh;
   overflow: auto;
   font-size: 0.7rem;
   white-space: pre-wrap;
@@ -490,6 +533,7 @@ button {
 .regen input {
   min-width: 0;
   flex: 1;
+  max-width: 40rem;
   padding: 0.25rem;
   font: inherit;
   font-size: 0.75rem;
@@ -502,10 +546,9 @@ button {
   white-space: nowrap;
 }
 
-/* Narrow screens: one column throughout. */
+/* Narrow screens: the form stops being a sidebar and stacks above the assets. */
 @media (max-width: 1100px) {
-  .layout,
-  .panes {
+  .layout {
     grid-template-columns: 1fr;
   }
 }
