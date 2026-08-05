@@ -25,3 +25,8 @@ htmlcov/
 
 # Scratch git worktrees the agent harness creates per run; the rest of .claude/ is checked in
 .claude/worktrees/
+
+# The dev console's run store: generated copy, unbounded growth, pure working state.
+# `devtool/labels/` is deliberately NOT ignored — the human judgement record is committed
+# evidence, exactly as the Layer 2 baseline is.
+devtool/runs/

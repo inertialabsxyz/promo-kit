@@ -1,5 +1,6 @@
 .PHONY: check lint typecheck test test-unit test-integration test-eval test-quality \
-	eval-baseline eval-calibrate fix install docker-build docker-run
+	eval-baseline eval-calibrate eval-agreement fix install docker-build docker-run \
+	console console-run
 
 IMAGE ?= promo-kit:local
 CONTAINER ?= promo-kit
@@ -17,11 +18,11 @@ lint:
 	uv run ruff check .
 
 typecheck:
-	uv run mypy src/promokit tests/quality
+	uv run mypy src/promokit tests/quality devtool
 
 # All tests except the slow, full-pipeline evals.
 test:
-	uv run pytest tests/unit tests/integration
+	uv run pytest tests/unit tests/integration tests/devtool
 
 test-unit:
 	uv run pytest tests/unit
@@ -59,6 +60,25 @@ eval-baseline:
 # LIVE AND BILLED, but tiny — two judge calls per event, no generation.
 eval-calibrate:
 	PYTHONPATH=src:tests uv run python -m quality.calibrate $(EVENTS)
+
+# Report how often the Layer 2 judge agrees with the human labels recorded by the console
+# (`devtool/labels/labels.jsonl`). The human half of the calibration requirements §12 asks for.
+# LIVE AND BILLED, but tiny — one judge call per label, no generation. It gates no merge; the
+# report a human reads is the point. Implemented in Phase 3 (a stub until then).
+eval-agreement:
+	PYTHONPATH=src:tests uv run python -m quality.agreement $(ARGS)
+
+# The dev console (prompts/devtool/README.md): drives this repo's HTTP API by hand. Foreground,
+# bound to 127.0.0.1 — it has no auth of its own. `PROMOKIT_CONSOLE_BASE_URL` picks the service to
+# drive, `PROMOKIT_API_KEY` is presented to it. `tests` is on the path for the quality harness the
+# console's contracts delegate to.
+console:
+	PYTHONPATH=src:tests uv run python -m devtool.server
+
+# The console's batch driver — sweep the golden set without the UI.
+# Implemented in Phase 2b (raises NotImplementedError until then).
+console-run:
+	PYTHONPATH=src:tests uv run python -m devtool.cli $(ARGS)
 
 fix:
 	uv run ruff format .
