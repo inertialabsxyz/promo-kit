@@ -64,10 +64,6 @@ class Target:
     event: dict[str, Any]
     options: dict[str, Any]
 
-    @property
-    def label(self) -> str:
-        return self.event_id or "(ad-hoc)"
-
 
 # --- Argument parsing -------------------------------------------------------------------------
 
