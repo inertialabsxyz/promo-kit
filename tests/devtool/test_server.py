@@ -13,6 +13,7 @@ from devtool.client import ConsoleResponse
 from fastapi.testclient import TestClient
 
 from devtool import runs, server
+from promokit.config import Settings
 
 KIT_BODY: dict[str, Any] = {
     "generatedAt": "2026-08-05T10:00:00Z",
@@ -73,7 +74,15 @@ def test_config_returns_the_platform_limits(console: TestClient) -> None:
     # What the page's progress bar projects against: a duration for every shape of call it can
     # make, and the per-asset budget past which the service has already failed the asset soft.
     assert set(config["typical_seconds"]) == {"kit", "social", "poster", "landing", "email"}
-    assert config["asset_timeout_seconds"] == 45.0
+
+
+def test_the_published_asset_budget_is_the_service_s_own(console: TestClient) -> None:
+    # The console may not import the service (NFR-1), so `ASSET_TIMEOUT_SECONDS` is a hand-copied
+    # `Settings.asset_timeout_seconds`. This is what stops the copy drifting: the page tells a
+    # developer a run "should have failed soft by now", which is only true while the two agree.
+    shipped = Settings.model_fields["asset_timeout_seconds"].default
+    assert server.ASSET_TIMEOUT_SECONDS == shipped
+    assert console.get("/api/config").json()["asset_timeout_seconds"] == shipped
 
 
 def test_config_contains_no_secret(console: TestClient) -> None:
