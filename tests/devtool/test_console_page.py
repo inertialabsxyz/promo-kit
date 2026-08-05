@@ -140,7 +140,9 @@ class FakeClient:
     """Answers with fixed bodies and records what the console asked for.
 
     ``delay`` holds the answer back so the in-flight band is observable; it is 0 everywhere except
-    the progress tests, which are the only ones that care what the page does mid-call.
+    the progress tests, which are the only ones that care what the page does mid-call. ``fails``
+    makes the call raise instead of answering, which is how the console itself returns a 500 — the
+    one exit path where the page never gets a run record back at all.
     """
 
     def __init__(self) -> None:
@@ -148,17 +150,22 @@ class FakeClient:
         self.regenerated: Any = deepcopy(REGENERATED_SOCIAL)
         self.status_code = 200
         self.delay = 0.0
+        self.fails = False
         self.calls: list[tuple[str, dict[str, Any], str]] = []
+
+    async def _answer(self, body: Any) -> ConsoleResponse:
+        await asyncio.sleep(self.delay)
+        if self.fails:
+            raise RuntimeError("the service could not be reached")
+        return ConsoleResponse(self.status_code, body, 0.25)
 
     async def promokit(self, payload: dict[str, Any], correlation_id: str) -> ConsoleResponse:
         self.calls.append(("promokit", payload, correlation_id))
-        await asyncio.sleep(self.delay)
-        return ConsoleResponse(self.status_code, self.kit, 0.25)
+        return await self._answer(self.kit)
 
     async def regenerate(self, payload: dict[str, Any], correlation_id: str) -> ConsoleResponse:
         self.calls.append(("regenerate", payload, correlation_id))
-        await asyncio.sleep(self.delay)
-        return ConsoleResponse(self.status_code, self.regenerated, 0.25)
+        return await self._answer(self.regenerated)
 
 
 @contextmanager
@@ -484,6 +491,47 @@ def test_a_run_past_the_service_budget_says_it_should_already_have_failed_soft(
 
     expect(page.locator("#progress")).to_have_attribute("data-state", "overdue")
     expect(page.locator("#progress-note")).to_contain_text("0.3s per-asset budget")
+
+
+@requires_chromium
+def test_the_band_clears_when_the_call_fails_outright(
+    page: Page, console: str, fake: FakeClient
+) -> None:
+    # The call never returns a record at all — it raises, the console answers 500, and the page
+    # throws. The band must come down on that path too, or the page is stuck showing a dead run.
+    fake.fails = True
+
+    page.goto(console)
+    page.click("#run")
+
+    expect(page.locator("#alert")).to_contain_text("could not reach the promo-kit service")
+    expect(page.locator("#progress")).to_be_hidden()
+    expect(page.locator("#run")).to_be_enabled()
+    expect(page.locator("#pane-social [data-role='regen-button']")).to_be_enabled()
+
+
+@requires_chromium
+def test_the_band_still_times_a_run_with_no_typical_duration_to_project_against(
+    page: Page, console: str, fake: FakeClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # /api/config never arriving leaves the page with no durations, which is the one case where
+    # the bar has nothing to project against. The elapsed clock is the honest number and must keep
+    # running, and the band must still clear when the call lands.
+    monkeypatch.setattr(server, "TYPICAL_SECONDS", {})
+    fake.delay = 1.0
+
+    page.goto(console)
+    page.click("#run")
+
+    expect(page.locator("#progress")).to_have_attribute("data-state", "unknown")
+    expect(page.locator("#progress-note")).to_have_text("")
+    first = page.locator("#progress-elapsed").inner_text()
+    page.wait_for_timeout(400)
+    assert page.locator("#progress-elapsed").inner_text() != first
+
+    page.wait_for_selector("#run-header:not([hidden])")
+    expect(page.locator("#progress")).to_be_hidden()
+    expect(page.locator("#run")).to_be_enabled()
 
 
 @requires_chromium
