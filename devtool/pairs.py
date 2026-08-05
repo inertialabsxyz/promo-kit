@@ -121,6 +121,12 @@ def build_pairs(record: RunRecord, other: RunRecord | None = None) -> list[Pair]
         return []
 
     if other is not None:
+        if other.event_id != record.event_id:
+            # A pair is two versions of *one* event's copy. Comparing across events would store a
+            # label whose context and `event_id` name only the first run's event, and then
+            # `make eval-agreement` would ask the judge to prefer one of two answers to different
+            # questions — a disagreement the report could never explain.
+            return []
         return _pairs(
             record,
             rendered_assets(record),

@@ -264,6 +264,27 @@ def test_run_vs_baseline_names_the_baseline_as_the_other_side(
         assert (pair["source_a"], pair["source_b"]) == ("run:r-0001", "baseline")
 
 
+def test_run_vs_run_refuses_two_different_events(console: TestClient, store: Path) -> None:
+    """A pair is two versions of *one* event's copy.
+
+    Nothing stops a URL naming two unrelated runs. Pairing them would store a label whose context
+    and ``event_id`` name only the first run's event, and ``make eval-agreement`` would then ask the
+    judge to prefer one of two answers to different questions.
+    """
+    runs.save(_record("r-0001", _kit("Jazz is back at the Old Mill.")))
+    runs.save(_record("r-0002", _kit("Poems tonight."), event_id="poetry-slam-minimal"))
+
+    assert _pairs(console, run_id="r-0001", other="r-0002") == []
+
+
+def test_run_vs_an_ad_hoc_run_has_no_pairs(console: TestClient, store: Path) -> None:
+    # An ad-hoc run has no id, so nothing says the two sides are about the same event.
+    runs.save(_record("r-0001", _kit("Jazz is back at the Old Mill.")))
+    runs.save(_record("r-0002", _kit("Jazz returns."), event_id=None))
+
+    assert _pairs(console, run_id="r-0001", other="r-0002") == []
+
+
 def test_an_unknown_run_is_a_404(console: TestClient, store: Path) -> None:
     assert console.get("/api/compare/pairs", params={"run_id": "r-9999"}).status_code == 404
 
