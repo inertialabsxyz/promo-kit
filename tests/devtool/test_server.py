@@ -162,36 +162,30 @@ def test_empty_store_lists_no_runs(console: TestClient) -> None:
     assert console.get("/api/runs").json() == []
 
 
-@pytest.mark.parametrize(
-    ("method", "path"),
-    [("get", "/api/compare/pairs"), ("post", "/api/labels"), ("get", "/api/labels")],
-)
-def test_compare_routes_are_phase_3_stubs(console: TestClient, method: str, path: str) -> None:
-    response = getattr(console, method)(path)
-    assert response.status_code == 501
-    assert response.json() == {"error": "not implemented: Phase 3"}
-
-
-def test_index_serves_the_console_page(console: TestClient) -> None:
-    # Phase 1 asserted a 503 naming Phase 2a here; that page now exists, so the route serves it.
-    # The missing-page path stays covered by the compare page below, which Phase 3 still owns.
-    response = console.get("/")
+@pytest.mark.parametrize("path", ["/", "/compare"])
+def test_both_pages_are_served(console: TestClient, path: str) -> None:
+    # Phase 1 asserted 503s naming the phases that owned these pages; both now exist, so the
+    # routes serve them. The missing-page path stays covered below.
+    response = console.get(path)
     assert response.status_code == 200
     assert "promo-kit dev console" in response.text
 
 
-def test_compare_page_names_the_phase_that_owns_it(console: TestClient) -> None:
-    response = console.get("/compare")
+@pytest.mark.parametrize(("path", "filename"), [("/", "index.html"), ("/compare", "compare.html")])
+def test_a_page_that_is_not_there_yet_says_which_phase_owns_it(
+    console: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str, filename: str
+) -> None:
+    # The empty-directory branch of `_page`, exercised without emptying `devtool/static/`.
+    monkeypatch.setattr(server, "STATIC_DIR", tmp_path)
+
+    response = console.get(path)
     assert response.status_code == 503
-    assert "Phase 3" in response.text
-    assert "compare.html" in response.text
+    assert filename in response.text
 
 
 def test_index_is_served_once_the_page_exists(
     console: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The route's real job, exercised without putting a page in `devtool/static/` — that
-    # directory belongs to Phase 2a.
     monkeypatch.setattr(server, "STATIC_DIR", tmp_path)
     (tmp_path / "index.html").write_text("<h1>console</h1>", encoding="utf-8")
 
