@@ -49,8 +49,30 @@ function paneFor(asset) {
   return document.getElementById(`pane-${asset}`);
 }
 
+function tabFor(asset) {
+  return document.getElementById(`tab-${asset}`);
+}
+
 function partOf(asset, role) {
   return paneFor(asset).querySelector(`[data-role="${role}"]`);
+}
+
+// --- the asset tabs ---------------------------------------------------------------------------
+
+/**
+ * One asset fills the results column at a time. The status of the other three is not hidden with
+ * them: it stays on their tab, so a fail-soft error (FR-9) is readable without opening the pane.
+ */
+function selectAsset(asset) {
+  for (const name of ASSETS) {
+    const selected = name === asset;
+    tabFor(name).setAttribute("aria-selected", String(selected));
+    paneFor(name).hidden = !selected;
+  }
+}
+
+function selectedAsset() {
+  return ASSETS.find((name) => tabFor(name).getAttribute("aria-selected") === "true") ?? ASSETS[0];
 }
 
 // --- HTTP -------------------------------------------------------------------------------------
@@ -254,10 +276,16 @@ function renderRecord(record) {
   }
   if (record.asset) {
     renderAsset(record.asset, record.response);
+    selectAsset(record.asset);
     return;
   }
   const assets = record.response?.assets ?? {};
   for (const name of ASSETS) renderAsset(name, assets[name]);
+
+  // Tabs mean three of the four assets are off screen, so a fail-soft error would otherwise be a
+  // badge the developer has to notice. If anything failed, open the first failure instead.
+  const failed = ASSETS.filter((name) => paneFor(name).classList.contains("failed"));
+  if (failed.length && !failed.includes(selectedAsset())) selectAsset(failed[0]);
 }
 
 /** A 400/401/anything-else from the service, explained rather than thrown. */
@@ -296,15 +324,24 @@ function detailList(details) {
   return list;
 }
 
+function statusOf(asset) {
+  return tabFor(asset).querySelector('[data-role="status"]');
+}
+
 function resetPane(asset) {
-  const status = partOf(asset, "status");
+  const status = statusOf(asset);
   status.textContent = "—";
   delete status.dataset.status;
   const message = partOf(asset, "message");
   message.textContent = "";
   message.hidden = true;
   clear(partOf(asset, "body"));
-  paneFor(asset).classList.remove("failed");
+  markFailed(asset, false);
+}
+
+function markFailed(asset, failed) {
+  paneFor(asset).classList.toggle("failed", failed);
+  tabFor(asset).classList.toggle("failed", failed);
 }
 
 // --- rendering: one asset -----------------------------------------------------------------------
@@ -314,10 +351,10 @@ function renderAsset(name, asset) {
     status: "error",
     message: `the response carried no ${name} asset`,
   };
-  const status = partOf(name, "status");
+  const status = statusOf(name);
   status.textContent = value.status ?? "—";
   status.dataset.status = value.status ?? "";
-  paneFor(name).classList.toggle("failed", value.status === "error");
+  markFailed(name, value.status === "error");
 
   const message = partOf(name, "message");
   message.textContent = value.message ?? "";
@@ -559,6 +596,7 @@ function wire() {
     reporting(submitRun);
   });
   for (const asset of ASSETS) {
+    tabFor(asset).addEventListener("click", () => selectAsset(asset));
     partOf(asset, "regen").addEventListener("submit", (event) => {
       event.preventDefault();
       reporting(() => regenerateAsset(asset));

@@ -217,6 +217,12 @@ def _generate(page: Page, console: str) -> None:
     page.wait_for_selector("#run-header:not([hidden])")
 
 
+def _open(page: Page, asset: str) -> None:
+    """Select an asset's tab — only the selected asset's pane is on screen."""
+    page.click(f"#tab-{asset}")
+    page.wait_for_selector(f"#pane-{asset}:not([hidden])")
+
+
 @requires_chromium
 def test_choosing_a_preset_fills_the_form(page: Page, console: str) -> None:
     page.goto(console)
@@ -227,12 +233,33 @@ def test_choosing_a_preset_fills_the_form(page: Page, console: str) -> None:
 
 
 @requires_chromium
-def test_all_four_panes_render_with_their_own_status(page: Page, console: str) -> None:
+def test_every_asset_reports_its_own_status_on_its_tab(page: Page, console: str) -> None:
+    # Tabs put three of the four assets off screen, so the per-asset status has to live somewhere
+    # that stays on screen — otherwise a fail-soft error (FR-9) is invisible until it is opened.
     _generate(page, console)
 
     for asset in ("social", "poster", "landing", "email"):
-        expect(page.locator(f"#pane-{asset}")).to_be_visible()
-        expect(page.locator(f"#pane-{asset} [data-role='status']")).to_have_text("ok")
+        expect(page.locator(f"#tab-{asset}")).to_be_visible()
+        expect(page.locator(f"#tab-{asset} [data-role='status']")).to_have_text("ok")
+
+
+@requires_chromium
+def test_exactly_one_asset_pane_is_on_screen_and_the_tab_chooses_it(
+    page: Page, console: str
+) -> None:
+    _generate(page, console)
+
+    expect(page.locator("#pane-social")).to_be_visible()
+    for asset in ("poster", "landing", "email"):
+        expect(page.locator(f"#pane-{asset}")).to_be_hidden()
+
+    _open(page, "landing")
+
+    expect(page.locator("#pane-landing")).to_be_visible()
+    expect(page.locator("#tab-landing")).to_have_attribute("aria-selected", "true")
+    for asset in ("social", "poster", "email"):
+        expect(page.locator(f"#pane-{asset}")).to_be_hidden()
+        expect(page.locator(f"#tab-{asset}")).to_have_attribute("aria-selected", "false")
 
 
 @requires_chromium
@@ -278,6 +305,7 @@ def test_each_caption_is_counted_against_its_own_platform_limit(page: Page, cons
 @requires_chromium
 def test_poster_pane_shows_the_png_and_the_size_it_rendered_at(page: Page, console: str) -> None:
     _generate(page, console)
+    _open(page, "poster")
 
     image = page.locator("#pane-poster img.poster-image")
     source = image.get_attribute("src") or ""
@@ -290,20 +318,20 @@ def test_poster_pane_shows_the_png_and_the_size_it_rendered_at(page: Page, conso
 
 
 @requires_chromium
-def test_a_failed_poster_keeps_its_pane_and_shows_why(
-    page: Page, console: str, fake: FakeClient
-) -> None:
+def test_a_failed_asset_is_opened_and_shows_why(page: Page, console: str, fake: FakeClient) -> None:
     # EV-7 fail-soft, seen from the UI: one asset errors, the other three still arrive, and the
-    # failure never collapses out of the layout.
+    # failure never collapses out of the layout. With tabs that means the failure is what the page
+    # opens on — it must not sit behind a tab nobody clicked.
     fake.kit = kit_with_failed_poster()
 
     _generate(page, console)
 
     expect(page.locator("#pane-poster")).to_be_visible()
-    expect(page.locator("#pane-poster [data-role='status']")).to_have_text("error")
+    expect(page.locator("#tab-poster")).to_have_class("tab failed")
+    expect(page.locator("#tab-poster [data-role='status']")).to_have_text("error")
     expect(page.locator("#pane-poster [data-role='message']")).to_have_text(POSTER_FAILURE)
     for asset in ("social", "landing", "email"):
-        expect(page.locator(f"#pane-{asset} [data-role='status']")).to_have_text("ok")
+        expect(page.locator(f"#tab-{asset} [data-role='status']")).to_have_text("ok")
 
 
 @requires_chromium
@@ -328,11 +356,30 @@ def test_a_long_unbroken_failure_message_stays_inside_its_pane(
 
 
 @requires_chromium
+@pytest.mark.parametrize("width", [320, 375, 700])
+def test_the_asset_tabs_stack_rather_than_widening_a_narrow_page(
+    page: Page, console: str, width: int
+) -> None:
+    # Regression: the tab strip and the social pane's platform columns each carried a hard minimum
+    # width, and a grid track that cannot shrink pushes its way out through the layout — the page
+    # grew a horizontal scrollbar below ~410px instead of stacking (styles.css narrow-screen rule).
+    page.set_viewport_size({"width": width, "height": 800})
+
+    _generate(page, console)
+
+    assert not page.evaluate(
+        "document.documentElement.scrollWidth > document.documentElement.clientWidth"
+    ), f"the asset tabs widened the page at {width}px"
+
+
+@requires_chromium
 def test_regenerating_one_asset_posts_the_hint_and_replaces_only_that_pane(
     page: Page, console: str, fake: FakeClient
 ) -> None:
     _generate(page, console)
-    email_before = page.locator("#pane-email [data-role='body']").inner_text()
+    # `text_content`, not `inner_text`: the email pane is behind its tab, and the point of the
+    # assertion is that a social regeneration left it untouched, not that it is on screen.
+    email_before = page.locator("#pane-email [data-role='body']").text_content()
 
     page.fill("#pane-social [data-role='hint']", "much more playful")
     page.click("#pane-social [data-role='regen-button']")
@@ -345,7 +392,7 @@ def test_regenerating_one_asset_posts_the_hint_and_replaces_only_that_pane(
     assert payload["asset"] == "social"
     assert payload["options"]["tweakHint"] == "much more playful"
 
-    assert page.locator("#pane-email [data-role='body']").inner_text() == email_before
+    assert page.locator("#pane-email [data-role='body']").text_content() == email_before
     expect(page.locator("#pane-poster img.poster-image")).to_have_count(1)
     # The steering run is a run of its own, so it joins the history with its own correlation id.
     expect(page.locator("#history-list .history-button").first).to_contain_text("r-0002")
@@ -373,6 +420,7 @@ def test_generated_html_renders_only_in_a_script_free_sandboxed_iframe(
 @requires_chromium
 def test_the_raw_source_toggle_shows_the_markup_as_text(page: Page, console: str) -> None:
     _generate(page, console)
+    _open(page, "email")
 
     page.click("#pane-email .html-block .toggle")
 
@@ -385,6 +433,7 @@ def test_the_raw_source_toggle_shows_the_markup_as_text(page: Page, console: str
 @requires_chromium
 def test_landing_json_ld_is_pretty_printed(page: Page, console: str) -> None:
     _generate(page, console)
+    _open(page, "landing")
 
     printed = page.locator("#pane-landing .json-ld").inner_text()
     assert '"@type": "Event"' in printed
@@ -545,6 +594,22 @@ def test_a_previous_run_reloads_into_the_panes(page: Page, console: str) -> None
 
     expect(page.locator("#correlation-id")).to_have_text("console-r-0001")
     expect(page.locator("#pane-social [data-platform='x'] .variant-text")).to_have_text(X_ANNOUNCE)
+
+
+@requires_chromium
+def test_reloading_a_steering_run_opens_the_asset_it_re_rolled(page: Page, console: str) -> None:
+    # A regenerate run carries one asset, so reloading it has to open that asset's tab — otherwise
+    # the run header changes and the pane the developer is looking at does not.
+    _generate(page, console)
+    page.fill("#pane-social [data-role='hint']", "warmer")
+    page.click("#pane-social [data-role='regen-button']")
+    expect(page.locator("#correlation-id")).to_have_text("console-r-0002")
+    _open(page, "email")
+
+    page.click("#history-list .history-button[data-run-id='r-0002']")
+
+    expect(page.locator("#pane-social")).to_be_visible()
+    expect(page.locator("#pane-social .variant-text").first).to_have_text(REGENERATED_TEXT)
 
 
 def test_the_page_never_assigns_markup_into_the_document() -> None:
