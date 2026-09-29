@@ -245,6 +245,8 @@ def test_an_answered_pair_can_be_reopened_and_re_labelled(
     _show(page, "social")
     page.fill("#reason", "on reflection")
     page.click("#choose-second")
+    # Wait for the page to advance, i.e. for the POST to land, before reading the file.
+    expect(page.locator("#pair-asset")).to_have_text("email")
 
     # Append-only: both answers are on disk, and the last one is the one that counts.
     assert len(labels.load_all()) == 2

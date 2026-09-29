@@ -24,7 +24,7 @@ A small culture centre runs a custom, self-owned online ticket system (Node/JS).
 
 ### Non-goals (v1)
 
-- Not a publishing platform — promo-kit generates assets; it does not post to social networks or send emails itself.
+- Not a publishing platform — promo-kit generates assets; it does not post to social networks or send emails itself. Publishing is the job of the separate **promo-tor** service (see D5).
 - Not an email service provider — it does not own delivery, deliverability, or unsubscribe handling.
 - Not a CRM or segmentation engine.
 - Not responsible for cold-audience acquisition (press, partnerships) — that stays human.
@@ -43,7 +43,7 @@ A small culture centre runs a custom, self-owned online ticket system (Node/JS).
 ### Out of scope (v1)
 
 - Persistent storage of promo kits inside the service (see Decision D1 — host owns storage).
-- Direct posting/sending/publishing.
+- Direct posting/sending/publishing (handled by promo-tor — see D5).
 - Analytics and conversion tracking.
 - Multi-tenant account management and billing.
 
@@ -59,6 +59,8 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 **D3 — Brand voice via few-shot prompting, not fine-tuning.** A handful of the centre's best past posts are passed into the prompt. Near-zero cost, easy to tune.
 
 **D4 — Python stack; posters via headless-browser CSS templates.** The service is built in **Python** for consistency with the team's other projects. Because promo-kit is decoupled from the Node/JS host (D1, NFR-1), the service language is a free choice. Posters (FR-3) are authored as **HTML+CSS templates** and rasterised with a **headless browser (Playwright for Python)** — this gives full modern-CSS layout, free text wrapping/overflow handling for variable-length event copy, and theming via CSS variables (colours, fonts, logo). *(Alternative considered: Node + Satori for a browserless, ~100ms, no-Chromium render. Rejected to keep a single Python stack; the cost is shipping Chromium in the container and ~1–2s per render, acceptable at the centre's event volume.)*
+
+**D5 — Publishing lives in a separate service, promo-tor; promo-kit stays a pure generator.** Automated, scheduled publishing of approved assets — to social channels, an email provider and a hosted landing page — is assigned to **promo-tor** ([`inertialabsxyz/promo-tor`](https://github.com/inertialabsxyz/promo-tor), private; requirements agreed, not yet built), a separate stateful service that calls promo-kit over this HTTP API like any other host. promo-tor owns storage, approvals (each bound to a hash of the exact content approved), scheduling, channel credentials and publishing; promo-kit's D1 (stateless) and D2 (draft-and-approve) are unchanged — promo-tor automates only the *carrying out* of an approval, never the granting of one, and publishes only content a human has approved. Rationale: publishing needs a database, a scheduler, retries, idempotency and OAuth credentials, none of which belong in a stateless, eval-gated generator. *(Alternative considered: a publishing module inside promo-kit — rejected; it would break D1 and couple promo-kit's release cycle to publishing concerns.)*
 
 ---
 
@@ -130,7 +132,7 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 
 - The host system provides title, description, image, category/tags, and event date/time per event for v0; other fields (venue, price) may be added later.
 - The host system provides the review/edit/approve UI and storage (per D1).
-- Publishing (posting, emailing) is handled by the host and/or third-party providers, not promo-kit.
+- Publishing (posting, emailing) is handled by the host, promo-tor (D5) and/or third-party providers, not promo-kit.
 - Event volume is low enough that per-request LLM/image cost is negligible.
 
 ---

@@ -9,7 +9,7 @@
 
 ## 1. Overview
 
-promo-kit is a standalone, stateless HTTP service. It accepts an event's details, generates four marketing assets (social copy, poster image, SEO landing-page content, email draft), and returns them as an editable structured object. The host ticket system stores the result, presents it for editing/approval, and drives publishing. promo-kit itself publishes nothing and stores nothing persistent (per Decision D1 in the requirements).
+promo-kit is a standalone, stateless HTTP service. It accepts an event's details, generates four marketing assets (social copy, poster image, SEO landing-page content, email draft), and returns them as an editable structured object. The host ticket system stores the result, presents it for editing/approval, and drives publishing. promo-kit itself publishes nothing and stores nothing persistent (per Decision D1 in the requirements); automated publishing of approved assets is assigned to the separate promo-tor service (D5).
 
 Design principles: **decoupled** (HTTP only, no host DB access), **draft-first** (human approves), **fail-soft** (one asset failing doesn't sink the request), and **configurable** (providers, prompts, templates are config).
 
@@ -215,7 +215,7 @@ Single containerised Python service (FastAPI on an ASGI server such as uvicorn),
 - **New asset types** (e.g. short video script, printable flyer): add a generator module + a response slot; orchestrator fan-out is additive.
 - **New platforms:** add to the platform config; social prompt adapts.
 - **Stateful mode:** if a future host lacks its own storage, add a persistence layer + GET/PATCH/regenerate-by-id without changing the generators.
-- **Direct publishing:** could be added as a separate, opt-in module later, but is intentionally out of scope to keep the service a pure generator.
+- **Direct publishing:** assigned to the separate **promo-tor** service (requirements D5; specified, not yet built), which calls promo-kit as a host; intentionally kept out of promo-kit so the service stays a pure generator.
 
 ---
 
