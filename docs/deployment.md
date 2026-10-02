@@ -468,10 +468,13 @@ vercel redeploy promo-kit-ten.vercel.app
 ```
 
 `openssl rand -hex 12` makes a suitable code. A removed tester is locked out as soon as the new
-deployment is live, whatever their cookie says.
+deployment is live, whatever their cookie says, and replacing a tester's code ends the sessions
+opened with the old one — which is the remedy if a code leaks. Logging out only clears the cookie
+in that browser; a copied cookie stays valid until its code changes or its seven days run out.
 
 **Getting the labels out.** *export labels* in the console header (or `GET /api/labels/export`
-with a session) downloads every tester's labels as `labels.jsonl` lines. Append them to
+with a session) downloads every tester's labels as `labels.jsonl` lines. Any logged-in tester can
+do this, so testers judge blind in the console but are trusted not to read the export first. Append them to
 `devtool/labels/labels.jsonl` and commit; that file is what `make eval-agreement` reads.
 
 **What to know.**

@@ -50,3 +50,6 @@ pyrightconfig.json
 Dockerfile
 Containerfile
 .dockerignore
+
+# macOS Finder metadata.
+**/.DS_Store

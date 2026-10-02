@@ -75,6 +75,19 @@ def test_removing_a_tester_ends_their_session() -> None:
     assert _auth(ana=CODE).verify(token, NOW + 60) is None
 
 
+def test_replacing_a_testers_code_ends_their_sessions() -> None:
+    # The remedy for a leaked code is a new one. A session opened with the old code must not
+    # outlive it for the rest of its seven days.
+    token = _auth(ana=CODE).issue("ana", NOW)
+    assert _auth(ana=CODE + "-rotated").verify(token, NOW + 60) is None
+
+
+def test_the_login_configuration_does_not_print_its_secrets() -> None:
+    printed = repr(_auth())
+    assert CODE not in printed
+    assert SECRET not in printed
+
+
 def test_no_testers_means_no_login(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("PROMOKIT_CONSOLE_TESTERS", raising=False)
     assert auth.from_env() is None
@@ -113,7 +126,16 @@ def test_an_unusable_tester_list_is_refused(raw: str) -> None:
         auth.parse_testers(raw)
 
 
-def test_a_refused_entry_does_not_echo_its_code() -> None:
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "Ana Smith:super-secret-access-code",
+        # Written backwards: the code sits where the name should be, and is a valid-looking name.
+        "super-secret-access-code:ana",
+        f"ana:{CODE},super-secret-access-code:{CODE},super-secret-access-code:{CODE}",
+    ],
+)
+def test_a_refused_entry_does_not_echo_its_code(raw: str) -> None:
     with pytest.raises(auth.AuthConfigError) as refused:
-        auth.parse_testers("Ana Smith:super-secret-access-code")
+        auth.parse_testers(raw)
     assert "super-secret-access-code" not in str(refused.value)

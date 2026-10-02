@@ -19,7 +19,7 @@ import hashlib
 import hmac
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 SESSION_COOKIE = "console_session"
 SESSION_SECONDS = 7 * 24 * 60 * 60
@@ -43,8 +43,10 @@ class AuthConfigError(ValueError):
 
 @dataclass(frozen=True)
 class ConsoleAuth:
-    testers: dict[str, str]
-    secret: str
+    # Kept out of the repr: an instance that reached a log line or a traceback would otherwise
+    # carry every access code and the signing key with it.
+    testers: dict[str, str] = field(repr=False)
+    secret: str = field(repr=False)
 
     def check(self, name: str, code: str) -> bool:
         """Whether ``code`` is ``name``'s access code, in constant time for a known name."""
@@ -57,7 +59,7 @@ class ConsoleAuth:
 
     def issue(self, name: str, now: float) -> str:
         expires = int(now) + SESSION_SECONDS
-        return f"{name}.{expires}.{self._sign(name, expires)}"
+        return f"{name}.{expires}.{self._sign(name, expires, self.testers[name])}"
 
     def verify(self, token: str | None, now: float) -> str | None:
         """The tester a cookie was issued to, or ``None`` if it is forged, expired or stale."""
@@ -73,36 +75,40 @@ class ConsoleAuth:
         if not raw_expires.isdigit() or len(raw_expires) > _MAX_EXPIRES_DIGITS:
             return None
         expires = int(raw_expires)
-        if not hmac.compare_digest(signature, self._sign(name, expires)):
-            return None
-        # A tester removed from the list loses access at once, not when their cookie runs out.
-        if expires <= now or name not in self.testers:
+        # A tester removed from the list loses access at once, not when their cookie runs out. An
+        # unknown name is still signed and compared, so it does not answer faster than a bad one.
+        code = self.testers.get(name)
+        genuine = hmac.compare_digest(signature, self._sign(name, expires, code or ""))
+        if code is None or not genuine or expires <= now:
             return None
         return name
 
-    def _sign(self, name: str, expires: int) -> str:
-        message = f"{name}.{expires}".encode()
+    def _sign(self, name: str, expires: int, code: str) -> str:
+        # The access code is part of what is signed, so replacing a tester's code — the remedy for
+        # a leaked one — ends every session that was opened with the old code.
+        message = f"{name}.{expires}.{code}".encode()
         return hmac.new(self.secret.encode(), message, hashlib.sha256).hexdigest()
 
 
 def parse_testers(raw: str) -> dict[str, str]:
     testers: dict[str, str] = {}
-    for entry in (part.strip() for part in raw.split(",")):
-        if not entry:
-            continue
+    entries = [part.strip() for part in raw.split(",") if part.strip()]
+    for position, entry in enumerate(entries, start=1):
         name, separator, code = entry.partition(":")
+        # No part of an entry is echoed, not even the name: an entry written backwards has the
+        # access code where the name should be. The position is enough to find it.
         if not separator or not _NAME_RE.match(name):
-            # The entry is not echoed: it holds an access code.
             raise AuthConfigError(
-                "PROMOKIT_CONSOLE_TESTERS entries must be name:code, with a name of 1-32 "
-                "characters from a-z, 0-9, _ and -"
+                f"PROMOKIT_CONSOLE_TESTERS entry {position} must be name:code, with a name of "
+                "1-32 characters from a-z, 0-9, _ and -"
             )
         if len(code) < MIN_CODE_CHARS:
             raise AuthConfigError(
-                f"the access code for {name!r} is shorter than {MIN_CODE_CHARS} characters"
+                f"PROMOKIT_CONSOLE_TESTERS entry {position} has an access code shorter than "
+                f"{MIN_CODE_CHARS} characters"
             )
         if name in testers:
-            raise AuthConfigError(f"tester {name!r} is listed twice")
+            raise AuthConfigError(f"PROMOKIT_CONSOLE_TESTERS entry {position} repeats a name")
         testers[name] = code
     return testers
 

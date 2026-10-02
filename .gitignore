@@ -32,3 +32,6 @@ htmlcov/
 devtool/runs/
 .vercel
 .env*
+
+# macOS Finder metadata
+.DS_Store

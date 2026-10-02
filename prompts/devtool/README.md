@@ -276,7 +276,8 @@ console is exactly what §§1–8 describe.
 `Secure`, `SameSite=Strict` cookie carries the name for seven days. With logins on, every route but
 `/login` and `/static/*` needs a session — a page is redirected to `/login`, an API call gets `401`.
 `main` refuses to bind off loopback unless logins are configured, and testers configured without a
-session secret is an error, not "no auth".
+session secret is an error, not "no auth". The access code is part of what the cookie's signature
+covers, so replacing a tester's code ends the sessions opened with the old one.
 
 **Storage** (`devtool/store.py`). A hosted container's disk is discarded when it scales to zero, so
 runs and labels go to a SQL database instead of the files §5 describes. The records are the same
