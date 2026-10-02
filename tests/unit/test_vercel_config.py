@@ -25,14 +25,23 @@ def _config() -> dict[str, Any]:
 
 def _routed(path: str) -> bool:
     # A service is internal unless a rewrite names it, so an unmatched path never reaches the
-    # container — Vercel answers it with its own 404.
-    return any(re.fullmatch(rule["source"], path) for rule in _config()["rewrites"])
+    # container — Vercel answers it with its own 404. Only rewrites whose destination is the
+    # container service count: one pointing anywhere else does not reach the API.
+    return any(
+        rule["destination"] == {"service": "api"} and re.fullmatch(rule["source"], path)
+        for rule in _config()["rewrites"]
+    )
 
 
 def test_container_service_builds_from_the_repo_dockerfile() -> None:
-    service = _config()["services"]["api"]
+    services = _config()["services"]
+    assert set(services) == {"api"}
+    service = services["api"]
     assert service["runtime"] == "container"
-    assert (REPO_ROOT / service["root"] / service["entrypoint"]).is_file()
+    # The one Dockerfile CI builds and serves — not a second one that could drift from it.
+    dockerfile = (REPO_ROOT / service["root"] / service["entrypoint"]).resolve()
+    assert dockerfile == REPO_ROOT / "Dockerfile"
+    assert dockerfile.is_file()
 
 
 def test_schema_routes_are_not_routed_to_the_service() -> None:
