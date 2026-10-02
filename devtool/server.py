@@ -247,6 +247,8 @@ def create_console_app() -> FastAPI:
             return response
 
     def _admit_run(user: str) -> None:
+        # Counts runs started, and the caller draws its run id — which records the start — before
+        # it first awaits, so a burst of requests cannot all be admitted ahead of one another.
         if auth is None:
             return
         limit = daily_run_limit()
@@ -293,7 +295,7 @@ def create_console_app() -> FastAPI:
     ) -> dict[str, Any]:
         user = current_user(http_request)
         _admit_run(user)
-        run_id = store.next_run_id()
+        run_id = store.next_run_id(user, _now())
         correlation_id = f"console-{run_id}"
         payload = {"event": request.event, "options": request.options}
         result = await client.promokit(payload, correlation_id)
@@ -321,7 +323,7 @@ def create_console_app() -> FastAPI:
     ) -> dict[str, Any]:
         user = current_user(http_request)
         _admit_run(user)
-        run_id = store.next_run_id()
+        run_id = store.next_run_id(user, _now())
         correlation_id = f"console-{run_id}"
         payload = {
             "asset": request.asset,

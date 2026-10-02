@@ -25,7 +25,9 @@ Dialect = Literal["postgres", "sqlite"]
 
 
 class Store(Protocol):
-    def next_run_id(self) -> str: ...
+    def next_run_id(self, user: str, started_at: str) -> str:
+        """Draw the id for a run ``user`` is starting at the ISO timestamp ``started_at``."""
+        ...
 
     def save_run(self, record: RunRecord, user: str) -> None: ...
 
@@ -36,7 +38,11 @@ class Store(Protocol):
     def list_runs(self) -> list[dict[str, Any]]: ...
 
     def runs_since(self, user: str, since: str) -> int:
-        """How many runs ``user`` has made at or after the ISO timestamp ``since``."""
+        """How many runs ``user`` has started at or after the ISO timestamp ``since``.
+
+        Started, not stored: a run is stored only once the service has answered, and one that is
+        still in flight — or that never came back — has spent the provider's money all the same.
+        """
         ...
 
     def append_label(self, label: PreferenceLabel) -> None: ...
@@ -52,7 +58,7 @@ class FileStore:
     """The local stores, unchanged. Every call goes through the module so a test (or a person)
     repointing ``runs.RUNS_DIR`` or ``labels.LABELS_PATH`` is honoured."""
 
-    def next_run_id(self) -> str:
+    def next_run_id(self, user: str, started_at: str) -> str:
         return runs.next_run_id()
 
     def save_run(self, record: RunRecord, user: str) -> None:
@@ -115,7 +121,8 @@ class SqlStore:
         if not self._ready:
             serial = _SERIAL[self._dialect]
             for statement in (
-                f"CREATE TABLE IF NOT EXISTS console_run_ids (id {serial})",
+                f"CREATE TABLE IF NOT EXISTS console_run_ids (id {serial}, "
+                "created_by TEXT NOT NULL, created_at TEXT NOT NULL)",
                 "CREATE TABLE IF NOT EXISTS console_runs ("
                 "run_id TEXT PRIMARY KEY, number BIGINT NOT NULL, created_by TEXT NOT NULL, "
                 "created_at TEXT NOT NULL, record TEXT NOT NULL)",
@@ -127,13 +134,18 @@ class SqlStore:
             self._ready = True
         return connection
 
-    def next_run_id(self) -> str:
+    def next_run_id(self, user: str, started_at: str) -> str:
         # Drawn from a sequence rather than derived from what is stored: two testers starting a
-        # run in the same moment must not be handed the same id.
+        # run in the same moment must not be handed the same id. The row also records who started
+        # the run and when, which is what `runs_since` counts.
         connection = self._open()
         try:
             row = connection.execute(
-                "INSERT INTO console_run_ids DEFAULT VALUES RETURNING id"
+                self._sql(
+                    "INSERT INTO console_run_ids (created_by, created_at) VALUES (?, ?) "
+                    "RETURNING id"
+                ),
+                (user, started_at),
             ).fetchone()
             connection.commit()
         finally:
@@ -187,7 +199,7 @@ class SqlStore:
         try:
             row = connection.execute(
                 self._sql(
-                    "SELECT COUNT(*) FROM console_runs WHERE created_by = ? AND created_at >= ?"
+                    "SELECT COUNT(*) FROM console_run_ids WHERE created_by = ? AND created_at >= ?"
                 ),
                 (user, since),
             ).fetchone()

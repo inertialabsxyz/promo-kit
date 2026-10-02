@@ -32,6 +32,10 @@ def _run(run_id: str, created_at: str = "2026-10-02T10:00:00+00:00") -> RunRecor
     )
 
 
+def _start(backend: store.Store, user: str = "ana", at: str = "2026-10-02T10:00:00+00:00") -> str:
+    return backend.next_run_id(user, at)
+
+
 def _label(labeller: str, candidate_a: str = "AAA", winner: str = "a") -> PreferenceLabel:
     return PreferenceLabel(
         comparison_id=comparison_id_for("social", "jazz-night-full", candidate_a, "BBB"),
@@ -70,7 +74,7 @@ def either(request: pytest.FixtureRequest) -> store.Store:
 
 
 def test_a_saved_run_loads_back_unchanged(either: store.Store) -> None:
-    run_id = either.next_run_id()
+    run_id = _start(either)
     assert run_id == "r-0001"
     either.save_run(_run(run_id), "ana")
     assert either.load_run(run_id) == _run(run_id)
@@ -84,7 +88,7 @@ def test_an_unknown_run_is_a_missing_file_in_both_stores(either: store.Store) ->
 
 def test_runs_are_listed_newest_first_without_their_payloads(either: store.Store) -> None:
     for _ in range(3):
-        either.save_run(_run(either.next_run_id()), "ana")
+        either.save_run(_run(_start(either)), "ana")
     summaries = either.list_runs()
     assert [summary["run_id"] for summary in summaries] == ["r-0003", "r-0002", "r-0001"]
     assert set(summaries[0]) == set(runs.SUMMARY_FIELDS)
@@ -93,21 +97,23 @@ def test_runs_are_listed_newest_first_without_their_payloads(either: store.Store
 def test_sql_run_ids_are_never_reissued(sql: store.SqlStore) -> None:
     # Two testers starting a run in the same moment each draw an id before either saves. Deriving
     # the id from what is stored — as the file store does — would hand both the same one.
-    assert [sql.next_run_id(), sql.next_run_id()] == ["r-0001", "r-0002"]
+    assert [_start(sql, "ana"), _start(sql, "ben")] == ["r-0001", "r-0002"]
 
 
 def test_sql_counts_a_testers_runs_since_a_moment(sql: store.SqlStore) -> None:
-    sql.save_run(_run("r-0001", "2026-10-01T23:59:59+00:00"), "ana")
-    sql.save_run(_run("r-0002", "2026-10-02T00:00:00+00:00"), "ana")
-    sql.save_run(_run("r-0003", "2026-10-02T09:00:00+00:00"), "ana")
-    sql.save_run(_run("r-0004", "2026-10-02T09:00:00+00:00"), "ben")
+    # Counted when started, stored or not: the daily limit is a spend control, and a run still
+    # waiting on the service has already spent.
+    _start(sql, "ana", "2026-10-01T23:59:59.999999+00:00")
+    _start(sql, "ana", "2026-10-02T00:00:00+00:00")
+    _start(sql, "ana", "2026-10-02T09:00:00.123456+00:00")
+    _start(sql, "ben", "2026-10-02T09:00:00.123456+00:00")
     assert sql.runs_since("ana", "2026-10-02T00:00:00+00:00") == 2
     assert sql.runs_since("ben", "2026-10-02T00:00:00+00:00") == 1
     assert sql.runs_since("cat", "2026-10-02T00:00:00+00:00") == 0
 
 
 def test_the_file_store_rations_nobody(files: store.FileStore) -> None:
-    files.save_run(_run(files.next_run_id()), "ana")
+    files.save_run(_run(_start(files)), "ana")
     assert files.runs_since("ana", "2000-01-01T00:00:00+00:00") == 0
 
 
@@ -157,7 +163,7 @@ def test_the_store_is_chosen_from_the_environment(
     monkeypatch.setenv("PROMOKIT_CONSOLE_DATABASE_URL", f"sqlite:///{tmp_path / 'c.db'}")
     chosen = store.from_env()
     assert isinstance(chosen, store.SqlStore)
-    chosen.save_run(_run(chosen.next_run_id()), "ana")
+    chosen.save_run(_run(_start(chosen)), "ana")
     assert (tmp_path / "c.db").is_file()
 
 

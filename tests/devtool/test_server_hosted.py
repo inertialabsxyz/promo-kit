@@ -8,9 +8,12 @@ a tester cannot run up an unbounded bill, and every label can be got back out.
 
 from __future__ import annotations
 
+import asyncio
+import time
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from devtool.client import ConsoleResponse
 from fastapi.testclient import TestClient
@@ -227,6 +230,47 @@ def test_a_tester_is_stopped_at_the_daily_limit(ana: TestClient, fake: FakeClien
     assert "daily limit of 2" in refused.json()["detail"]
     # Refused before the service was called — the limit is a spend control, not a display.
     assert fake.calls == 2
+
+
+def test_runs_still_in_flight_count_against_the_limit(app: Any) -> None:
+    # A run is not stored until the service answers, ~20s later. Counting stored runs let any
+    # number started inside that window through; the limit has to count runs *started*.
+    class SlowClient(FakeClient):
+        async def promokit(self, payload: dict[str, Any], correlation_id: str) -> ConsoleResponse:
+            await asyncio.sleep(0.05)
+            return await super().promokit(payload, correlation_id)
+
+    slow = SlowClient()
+    app.dependency_overrides[server.get_client] = lambda: slow
+    session = auth.from_env().issue("ana", time.time())  # type: ignore[union-attr]
+
+    async def burst() -> list[int]:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="https://console.test",
+            cookies={auth.SESSION_COOKIE: session},
+        ) as browser:
+            responses = await asyncio.gather(
+                *(browser.post("/api/run", json={"event": EVENT}) for _ in range(6))
+            )
+        return sorted(response.status_code for response in responses)
+
+    assert asyncio.run(burst()) == [200, 200, 429, 429, 429, 429]
+    assert slow.calls == 2
+
+
+def test_a_run_the_service_never_answered_still_counts(app: Any) -> None:
+    class DeadClient(FakeClient):
+        async def promokit(self, payload: dict[str, Any], correlation_id: str) -> ConsoleResponse:
+            self.calls += 1
+            raise httpx.ReadTimeout("the provider may well have been billed by now")
+
+    dead = DeadClient()
+    app.dependency_overrides[server.get_client] = lambda: dead
+    browser = TestClient(app, base_url="https://console.test", raise_server_exceptions=False)
+    assert browser.post("/login", json={"name": "ana", "code": ANA_CODE}).status_code == 204
+    assert [_run(browser).status_code for _ in range(3)] == [500, 500, 429]
+    assert dead.calls == 2
 
 
 def test_one_testers_limit_is_not_anothers(ana: TestClient, ben: TestClient) -> None:
