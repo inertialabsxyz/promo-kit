@@ -11,9 +11,11 @@
       .compare-columns {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.75rem;
+        gap: 1rem;
       }
 
+      /* The copy under judgement is set in the body face at reading size: it is what a follower
+         would read, and both sides must look alike in everything but their words. */
       .candidate-text {
         margin: 0;
         font: inherit;
@@ -26,19 +28,19 @@
         padding: 0.5rem;
         max-height: 45vh;
         overflow: auto;
-        font-size: 0.7rem;
+        font-size: 0.72rem;
         white-space: pre-wrap;
-        background: #f3f4f6;
+        background: var(--paper-2);
         border: 1px solid var(--line);
-        border-radius: 3px;
+        border-radius: var(--radius);
       }
 
       .verdict {
-        margin-top: 0.75rem;
-        padding: 0.6rem 0.8rem;
-        background: #fff;
+        margin-top: 1rem;
+        padding: 0.9rem 1rem;
+        background: linear-gradient(var(--ticket-from), var(--ticket-to));
         border: 1px solid var(--line);
-        border-radius: 3px;
+        border-radius: var(--radius);
       }
 
       .verdict-buttons {
@@ -46,14 +48,18 @@
         gap: 0.5rem;
       }
 
+      /* All three verdicts are the same ghost button. None is the accent "primary": a button
+         that looked like the expected answer would lean on the judgement it is there to record. */
       .verdict-buttons button {
         flex: 1;
-        font-weight: 600;
+        padding: 0.65rem 0.9rem;
       }
 
       .history-button.current {
-        border-color: var(--ink);
-        font-weight: 700;
+        color: var(--ink);
+        font-weight: 500;
+        background: var(--paper-2);
+        box-shadow: inset 2px 0 0 var(--accent);
       }
 
       @media (max-width: 1100px) {
