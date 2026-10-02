@@ -380,8 +380,9 @@ or replaced by, the platform. Figures here were measured against that deployment
 
 ### How it is built and shipped
 
-[`vercel.json`](../vercel.json) declares one container service built from the repo's own
-`Dockerfile` — there is no second Dockerfile to drift. Vercel builds the image (about two minutes)
+[`vercel.json`](../vercel.json) declares the service as a container built from the repo's own
+`Dockerfile` — there is no second Dockerfile for it to drift from. (A second service in the same
+file is the hosted dev console; see [below](#the-hosted-dev-console).) Vercel builds the image (about two minutes)
 and stores it in its registry.
 
 ```bash
@@ -410,7 +411,7 @@ in the dashboard) to enable it — after `vercel.json` is on `main`, since produ
 | Proxy read timeout (60s) | Not configurable as such; the Function's maximum duration is the ceiling, and its 300s default sits well above the 45s worst case. That figure is from Vercel's docs, not exercised: with no provider key set, the slowest request run there took 5.2s. |
 | Request body limit (1MB) | Not configurable. The platform caps a Function's request and response bodies at **4.5MB**, so the Pydantic field bounds are the enforced line: a 2MB body with a valid key came back as a structured `400`, not a `500`, and a 5MB body was refused by the platform with `413 FUNCTION_PAYLOAD_TOO_LARGE` before reaching the service. |
 | Response size | The same 4.5MB cap, against a ~530KB kit. No limit sits below the response. |
-| Route exposure | `vercel.json` routes every path to the service **except** `/docs`, `/redoc` and `/openapi.json`, which Vercel answers with its own `404`. `tests/unit/test_vercel_config.py` guards both directions. Confirmed live: the three schema paths `404`, `/health` is `200` without a key, and both POST routes are `401` without one. |
+| Route exposure | `vercel.json` routes only named paths: `/health`, `/promokit` and `/promokit/*` to the service, and the console's own paths to the console. Nothing else is routed, so `/docs`, `/redoc` and `/openapi.json` get Vercel's own `404` from both. `tests/unit/test_vercel_config.py` and `tests/devtool/test_vercel_console.py` guard it. Confirmed live: the three schema paths `404`, `/health` is `200` without a key, and both POST routes are `401` without one. |
 | `--ipc=host` / `--shm-size` | Neither exists here and neither was needed: 20 concurrent `POST /promokit` requests all returned a 1080×1350 poster. |
 | `MEMORY=1g` | Local only. Vercel's docs give the Standard instance as 2GB / 1 vCPU, but Vercel reports this deployment as a **1GB** container service; which figure is the running Function's memory limit is not confirmed, and peak memory there is unmeasured. |
 
@@ -434,6 +435,55 @@ in the dashboard) to enable it — after `vercel.json` is on `main`, since produ
   pages on a sustained `status:"error"` rate yet (blocker 5).
 - **Image storage is billed** per GB in the container registry, and each deploy stores a new
   image. Prune old ones with `vercel vcr image ls` / `rm`.
+
+### The hosted dev console
+
+The dev console (`devtool/`) is deployed as a **second service in the same project**, so every
+deployment — production and each preview — comes with a console already pointed at that
+deployment's own API. It is a test tool for trusted testers, not part of the product: it has its
+own image (`Containerfile`), and nothing of it is in the service image.
+
+- **Where.** The site root: <https://promo-kit-ten.vercel.app/>. The service keeps `/health` and
+  `/promokit*`; the console has `/`, `/compare`, `/login`, `/logout`, `/api/*` and `/static/*`.
+- **How it reaches the API.** Through a Vercel service binding, which fills
+  `PROMOKIT_CONSOLE_BASE_URL` with a private URL for the same deployment. It presents the
+  project's `PROMOKIT_API_KEY` like any other host.
+- **Who can use it.** Only the testers named in `PROMOKIT_CONSOLE_TESTERS`. Without that variable
+  and `PROMOKIT_CONSOLE_SESSION_SECRET` the console container refuses to start — it never serves
+  open — and the API is unaffected.
+
+| Variable | Value | Why |
+|---|---|---|
+| `PROMOKIT_CONSOLE_TESTERS` | secret, `name:code,name:code` | One entry per tester. Names are lowercase letters, digits, `_` and `-`; codes are at least 16 characters. |
+| `PROMOKIT_CONSOLE_SESSION_SECRET` | secret, 32+ characters | Signs the session cookie. Changing it logs everyone out. |
+| `DATABASE_URL` | set by a Marketplace Postgres | Where runs and labels are kept. **Without it they are kept in a SQLite file inside the container and are lost whenever it scales to zero.** |
+| `PROMOKIT_CONSOLE_DAILY_RUN_LIMIT` | optional, default `50` | Runs per tester per UTC day. |
+
+**Adding or removing a tester.** Vercel cannot show a secret back, so keep the full list somewhere
+safe, then replace the variable and redeploy:
+
+```bash
+printf %s 'andy:<code>,ana:<code>' | vercel env add PROMOKIT_CONSOLE_TESTERS production --sensitive --force
+vercel redeploy promo-kit-ten.vercel.app
+```
+
+`openssl rand -hex 12` makes a suitable code. A removed tester is locked out as soon as the new
+deployment is live, whatever their cookie says.
+
+**Getting the labels out.** *export labels* in the console header (or `GET /api/labels/export`
+with a session) downloads every tester's labels as `labels.jsonl` lines. Append them to
+`devtool/labels/labels.jsonl` and commit; that file is what `make eval-agreement` reads.
+
+**What to know.**
+
+- Every project variable is visible to both services, so the console's container also holds
+  `PROMOKIT_ANTHROPIC_API_KEY`. It never uses it; Vercel has no per-service variables to keep it
+  out.
+- A tester can spend provider credit. The daily limit bounds it per tester; it needs the database
+  to hold across cold starts, because with the in-container SQLite file the count resets with it.
+- A failed console build fails the whole deployment, including the API's. That is the cost of the
+  two shipping together.
+- On a preview deployment the console sits behind Vercel's own login as well as its own.
 
 ---
 

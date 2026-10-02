@@ -61,10 +61,11 @@ The labels this tool records make `make eval-agreement` (§7) possible, which is
 
 Hard scope boundary. An agent that finds itself building any of these has gone out of scope:
 
-- **Not an end-user interface.** No polish, no auth, no multi-user, no accounts, no deployment. It
-  binds to `127.0.0.1` and is run by a developer on their own machine.
-- **Not part of the shipped service.** It is excluded from the Docker image and from the wheel
-  (§4). `POST /promokit` and `POST /promokit/regenerate` gain no new behaviour, and **no file under
+- **Not an end-user interface.** No polish and no accounts. Run by a developer on their own machine
+  it binds to `127.0.0.1` with no auth. The one extension is §9's **hosted mode**, added after the
+  phases below shipped: the same console, deployed for a handful of trusted testers behind a login.
+- **Not part of the shipped service.** It is excluded from the service's Docker image and from the
+  wheel (§4); hosted mode builds a second image of its own (§9). `POST /promokit` and `POST /promokit/regenerate` gain no new behaviour, and **no file under
   `src/promokit/` is modified by any phase in this set.**
 - **Not a second implementation of the pipeline.** It calls the documented HTTP API and nothing
   else (§3).
@@ -261,6 +262,56 @@ eval-agreement   # PYTHONPATH=src:tests ... python -m quality.agreement     [Pha
 Phase 1 also extends the two existing gate targets to cover the new code — `test` gains
 `tests/devtool`, `typecheck` gains `devtool` — and adds `devtool/runs/` to `.gitignore` and
 `devtool/` to `.dockerignore`.
+
+## 9. Hosted mode — the console for trusted testers
+
+Added after Phases 1–3 shipped, as a single change; it has no phase file. It exists so the people
+helping refine promo-kit's output can run it, compare, and label without a checkout — and so every
+deployment of the service comes with a console already pointed at it.
+
+Local behaviour is unchanged and remains the default: with none of the variables below set, the
+console is exactly what §§1–8 describe.
+
+**Logins** (`devtool/auth.py`). Each tester has a name and an access code; a signed, `HttpOnly`,
+`Secure`, `SameSite=Strict` cookie carries the name for seven days. With logins on, every route but
+`/login` and `/static/*` needs a session — a page is redirected to `/login`, an API call gets `401`.
+`main` refuses to bind off loopback unless logins are configured, and testers configured without a
+session secret is an error, not "no auth".
+
+**Storage** (`devtool/store.py`). A hosted container's disk is discarded when it scales to zero, so
+runs and labels go to a SQL database instead of the files §5 describes. The records are the same
+JSON; a label read back from the database is byte-identical to the line `labels.append` writes.
+
+**Labels are per tester.** The label's `labeller` is the logged-in name. A tester sees, and is
+marked "already labelled" by, only their own labels — testers share runs but judge blind.
+`GET /api/labels/export` returns every tester's labels as `labels.jsonl` lines, to be appended to
+the committed file that `make eval-agreement` (§7) reads. *Known limit:* `agreement.py` keeps the
+last label per comparison regardless of labeller, so where two testers labelled the same pair it
+scores only the later one.
+
+**A daily run limit per tester** (`429` past it): every run is up to four provider completions,
+and the login is the only thing in front of that spend.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PROMOKIT_CONSOLE_TESTERS` | — | `name:code,name:code`. Setting it turns logins on. Codes are at least 16 characters. |
+| `PROMOKIT_CONSOLE_SESSION_SECRET` | — | signs the session cookie; required with the above, at least 32 characters |
+| `PROMOKIT_CONSOLE_HOST` | `127.0.0.1` | bind address; anything else requires logins |
+| `PROMOKIT_CONSOLE_DATABASE_URL` | — | `postgresql://…` or `sqlite:///path`; falls back to `DATABASE_URL`, then to the file stores |
+| `PROMOKIT_CONSOLE_DAILY_RUN_LIMIT` | `50` | runs per tester per UTC day, when logins are on |
+
+| Route | Returns |
+|---|---|
+| `GET /login` | `static/login.html` |
+| `POST /login` | `{name, code}` → `204` and the session cookie, or `401` |
+| `GET /logout` | clears the session, redirects to `/login` |
+| `GET /api/labels/export` | every label, all testers, as `labels.jsonl` lines |
+
+`GET /api/config` gains `login` (whether logins are on); its `labeller` is the logged-in tester.
+
+**Deployment.** `Containerfile` builds the console image; `vercel.json` deploys it as a second
+service beside the API and binds it privately to that deployment's API. Operating it is in
+`docs/deployment.md`.
 
 ---
 
