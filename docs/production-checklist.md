@@ -5,6 +5,11 @@ centre's ticket system**, generating real assets for real events. Deliberately *
 multi-tenant SaaS bar — no billing, no accounts, no job queue, no object store. Those are §3
 out-of-scope or Phase-2 concerns.
 
+**Caller, as since agreed:** this checklist was written with the ticket system as promo-kit's
+direct caller. In the agreed deployment the caller is promo-tor, which efimera ticket asks to
+promote an event ([requirements D5](promo-kit-requirements.md#4-key-decisions)); where this
+document says the ticket system calls or integrates with promo-kit, read "the host".
+
 **Status — after the production hardening run.** All six delivery phases
 ([architecture §13](promo-kit-architecture.md#13-phased-delivery)) plus the hardening phases below
 are merged. `make check` → **258 passed**. `make test-eval` → **186 passed, 1 skipped**. Both gates
@@ -100,9 +105,10 @@ from scratch ([requirements §1](promo-kit-requirements.md#1-background)).
 - **Decisive moment:** *"an event went out across all four channels and I only spent 15 minutes
   editing"* — the §11 success metric. Their journey foregrounds the **drafts in their own edit UI**,
   not the API, the model, or the prompt.
-- **Who actually integrates:** the ticket system is the client, not a person. It calls
-  `POST /promokit` off its own request path, stores the JSON, and renders the edit form. promo-kit
-  is a plugin with no coupling to its database or code (D1, NFR-1).
+- **Who actually integrates:** the host is the client, not a person — in the agreed deployment
+  that is promo-tor, not the ticket system (requirements D5). It calls `POST /promokit` off its own
+  request path, stores the JSON, and collects the staff's edits and approval through efimera
+  ticket. promo-kit is a plugin with no coupling to its database or code (D1, NFR-1).
 - **What they need that the test suite doesn't cover:** a deployable artifact, social copy that
   actually returns on live traffic rather than timing out, and enough logging that a failed asset
   is noticed by someone other than the person who happened to be watching.
@@ -497,7 +503,7 @@ the **trigger** that flips it into scope.
 - **Poster theming.** Templates expose colours/fonts/logo as CSS variables (D4) and ship with a
   neutral default. The centre has no existing brand template (§10 resolved Q5), so this is a design
   conversation to have once posters are landing in front of them.
-- **The host's review/edit/approve UI.** Owned by the ticket system per D1 — nothing in this repo
+- **The host's review/edit/approve UI.** Owned by the host side (promo-tor and efimera ticket) per D1/D5 — nothing in this repo
   delivers it. It is nonetheless the actual gate on the §11 success metric: four perfect drafts the
   staff cannot conveniently edit still cost hours. Worth confirming the host's plan for it before
   counting the integration as done.
