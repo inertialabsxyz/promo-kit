@@ -431,8 +431,10 @@ button:disabled {
   color: var(--ink);
 }
 
+/* Gold is too pale to read as text on a light card (3.3:1), so a slow clock keeps its ink and is
+   ruled in gold instead. */
 .progress[data-state="slow"] .progress-elapsed {
-  color: var(--gold);
+  box-shadow: 0 2px 0 var(--gold);
 }
 
 .progress[data-state="overdue"] .progress-elapsed {
@@ -639,11 +641,13 @@ button:disabled {
   border-color: var(--ok-line);
 }
 
+/* Small text on a fill takes the deeper `--accent-shadow` (efimera-ticket's "destructive" pairing):
+   paper on the plain accent is 3.6:1, which only the button's larger, bolder label can carry. */
 .status[data-status="error"] {
   color: var(--paper-fixed);
   font-weight: 500;
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-shadow);
+  border-color: var(--accent-shadow);
 }
 
 /* A generator's message is often a path or a key with no spaces in it, so it has to be allowed to
@@ -719,7 +723,7 @@ button:disabled {
   padding: 0.05rem 0.4rem;
   color: var(--paper-fixed);
   font-weight: 500;
-  background: var(--accent);
+  background: var(--accent-shadow);
   border-radius: var(--radius);
 }
 

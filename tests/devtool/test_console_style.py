@@ -94,6 +94,8 @@ def test_no_rule_hardcodes_a_colour() -> None:
     for block in _root_blocks():
         rules = rules.replace(block, "")
     assert _HEX.findall(rules) == []
+    assert "rgb(" not in rules
+    assert "hsl(" not in rules
 
 
 def test_no_page_hardcodes_a_colour() -> None:
@@ -117,3 +119,69 @@ def test_every_page_uses_the_shared_stylesheet() -> None:
     assert {page.name for page in pages} == {"compare.html", "index.html", "login.html"}
     for page in pages:
         assert 'href="/static/styles.css"' in page.read_text(encoding="utf-8"), page.name
+
+
+def _luminance(colour: str) -> float:
+    channels = [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _contrast(a: str, b: str) -> float:
+    """WCAG 2.x contrast ratio between two ``#rrggbb`` colours."""
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _over(tint: str, surface: str) -> str:
+    """A translucent ``rgb(r g b / a%)`` tint composited onto an opaque surface."""
+    match = re.fullmatch(r"rgb\((\d+) (\d+) (\d+) / (\d+)%\)", tint)
+    assert match, tint
+    *fill, alpha = (int(part) for part in match.groups())
+    under = [int(surface[i : i + 2], 16) for i in (1, 3, 5)]
+    mixed = [
+        round(f * alpha / 100 + u * (1 - alpha / 100)) for f, u in zip(fill, under, strict=True)
+    ]
+    return "#" + "".join(f"{channel:02x}" for channel in mixed)
+
+
+def _declarations(selector: str) -> dict[str, str]:
+    """The declarations of the one rule in the stylesheet with exactly this selector."""
+    bodies = re.findall(rf"(?m)^{re.escape(selector)} \{{([^}}]*)\}}", STYLES)
+    assert len(bodies) == 1, selector
+    return {
+        name: value.strip() for name, value in re.findall(r"([a-z-]+)\s*:\s*([^;]+);", bodies[0])
+    }
+
+
+def test_small_text_meets_wcag_aa_on_the_surface_it_sits_on() -> None:
+    # efimera-ticket pins AA for its own tokens; the console adds pairings it never uses (the ok
+    # pill, tinted alerts, small text on a fill), so they are held here in both themes.
+    light = _tokens(_root_blocks()[0])
+    for theme, t in (("light", light), ("dark", {**light, **_tokens(_root_blocks()[1])})):
+        tinted = _over(t["--accent-tint"], t["--paper"])
+        pairs = [
+            ("--ok", t["--ok-tint"]),
+            ("--accent-deep", tinted),
+            ("--ink", tinted),
+            ("--ink-soft", tinted),
+            ("--paper-fixed", t["--accent-shadow"]),
+            ("--line-fixed", t["--ink-fixed"]),
+        ]
+        for surface in ("--paper", "--paper-2", "--ticket-from", "--ticket-to"):
+            pairs += [(text, t[surface]) for text in ("--ink", "--ink-soft", "--accent-deep")]
+        for text, surface in pairs:
+            assert _contrast(t[text], surface) >= 4.5, (theme, text, surface)
+
+
+def test_small_text_on_a_fill_uses_the_deep_accent() -> None:
+    # Paper on the plain accent is 3.6:1 — enough for the button's label, not for a 10px pill.
+    for selector in ('.status[data-status="error"]', ".count.over"):
+        rule = _declarations(selector)
+        assert rule["color"] == "var(--paper-fixed)", selector
+        assert rule["background"] == "var(--accent-shadow)", selector
+
+
+def test_gold_is_never_a_text_colour() -> None:
+    # 3.3:1 on a light card. It may fill a bar or rule a line, not set type.
+    assert not re.search(r"(?m)^\s*color:\s*var\(--gold\)", STYLES)
