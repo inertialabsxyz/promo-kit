@@ -33,6 +33,9 @@ _NAME_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
 MIN_CODE_CHARS = 16
 MIN_SECRET_CHARS = 32
 
+# Seconds since the epoch fit in eleven digits until the year 5138.
+_MAX_EXPIRES_DIGITS = 12
+
 
 class AuthConfigError(ValueError):
     """The login configuration is present but unusable."""
@@ -58,13 +61,16 @@ class ConsoleAuth:
 
     def verify(self, token: str | None, now: float) -> str | None:
         """The tester a cookie was issued to, or ``None`` if it is forged, expired or stale."""
-        if not token:
+        # A cookie is whatever the caller sent. Non-ASCII text cannot be compared in constant time
+        # and an over-long or non-ASCII "digit" string cannot be parsed, so both are refused here
+        # rather than left to raise further down.
+        if not token or not token.isascii():
             return None
         parts = token.split(".")
         if len(parts) != 3:
             return None
         name, raw_expires, signature = parts
-        if not raw_expires.isdigit():
+        if not raw_expires.isdigit() or len(raw_expires) > _MAX_EXPIRES_DIGITS:
             return None
         expires = int(raw_expires)
         if not hmac.compare_digest(signature, self._sign(name, expires)):

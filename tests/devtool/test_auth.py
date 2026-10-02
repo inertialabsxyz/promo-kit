@@ -50,8 +50,23 @@ def test_a_tampered_session_is_nobody() -> None:
     assert console.verify(other_key.issue("ana", NOW), NOW) is None
 
 
-@pytest.mark.parametrize("token", [None, "", "ana", "ana.123", "a.b.c.d", "ana.soon.sig"])
+@pytest.mark.parametrize(
+    "token",
+    [
+        None,
+        "",
+        "ana",
+        "ana.123",
+        "a.b.c.d",
+        "ana.soon.sig",
+        "ana.9999999999.sïg",  # a signature that cannot be compared in constant time
+        "ana.²²²²²²²²²².sig",  # "digits" that are not a number
+        # More digits than Python will parse.
+        pytest.param("ana." + "9" * 5000 + ".sig", id="too-many-digits"),
+    ],
+)
 def test_a_malformed_session_is_nobody(token: str | None) -> None:
+    # Nobody — not an exception: an unhandled one is a 500 from the login gate itself.
     assert _auth().verify(token, NOW) is None
 
 
