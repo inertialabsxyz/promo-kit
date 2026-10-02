@@ -32,24 +32,22 @@ efimera ticket ([`deployment.md`](deployment.md#vercel--the-live-deployment)). T
 live auth and route-exposure check and the proxy limits; the notes on the remaining unticked items
 say what the deployment did and did not settle.
 
-**What remained before that could not be closed from a checkout.** Every unticked item below needs one of two
-things this repo does not have: a **deploy platform** (with TLS in front of it), or a **load test**
-at real concurrency. Each carries a note saying which. An honest remainder is worth more than a
-fully-ticked document.
+**What remains could not be closed from a checkout, and the deployment did not close it either.**
+Each unticked item below carries a note saying what it still needs. An honest remainder is worth
+more than a fully-ticked document.
 
 | Left to do | Blocker | Needs |
 |---|---|---|
-| Re-run the live smoke test **over HTTPS** — done over HTTP on the container, all four slots `ok` | 1 | TLS in front of a deployed instance ([command](deployment.md#the-live-key-smoke-test--run-this-by-hand)) |
-| Confirm route exposure + `/docs` decision on the live host | 8 | a live host — rides with the smoke test |
-| Load-test at real concurrency, set `MEMORY` from the measurement | 3 | a deployed instance |
+| Re-run the live smoke test **over HTTPS** with a provider key — done over HTTP on the container (all four slots `ok`) and over HTTPS on Vercel without a key (poster and landing `ok`) | 1 | `PROMOKIT_ANTHROPIC_API_KEY` set on the Vercel project ([command](deployment.md#the-live-key-smoke-test--run-this-by-hand)) |
+| Load-test at real concurrency and measure peak memory | 3 | promo-tor's real concurrency (not built) and a memory measurement on the deployed instance |
 | Size the instance for Chromium | 1 | the load test above |
-| Terminate TLS; proxy read timeout **60s** (over the 45s ceiling) | 8 | a deploy platform — **gates any run over a network** |
-| Request body limit at the proxy: **1MB** | 4 | a deploy platform |
-| Confirm the host tolerates a ~500KB response; proxy ceiling **2MB** | 8 | a deploy platform + the host |
-| Alert on sustained per-asset `status:"error"` and `/health` failure | 5 | a log/alerting stack (the log signal exists) |
+| Confirm the host tolerates a ~500KB response | 8 | the host — promo-tor, which is not built |
+| Alert on sustained per-asset `status:"error"` and `/health` failure | 5 | an alert over Vercel's runtime logs — none configured (the log signal exists) |
+| Rate-limit rule in the Vercel Firewall on `/promokit*` | 8 | configuring it — the in-process limit is not a dependable spend bound on Vercel |
 
-Everything in that table has its **value already decided and written down** in
-[`deployment.md`](deployment.md); what is missing is the platform to apply it to.
+Closed by the deployment, and so no longer in that table: the route-exposure and `/docs` check on
+the live host (blocker 8), TLS termination and the proxy timeout (blocker 8), and the request body
+limit at the proxy (blocker 4 — at the platform's fixed 4.5MB, not the 1MB chosen here).
 
 ---
 
@@ -167,8 +165,9 @@ the deployment path.
       **206MiB of the 1GiB limit (20%)** at concurrency 1, against §9's ~300MB estimate. `MEMORY=1g`
       therefore looks right for a single supervised event and is not yet justified for concurrent
       traffic — that is blocker 3's load-test item, which this one still depends on.*
-      *On Vercel there is no instance to size beyond the plan's two shapes: the Function runs on
-      Standard, **2GB / 1 vCPU**, twice the `1g` derived here. Peak memory on that instance is
+      *On Vercel the instance size is not settled either: Vercel's docs give the Standard instance
+      as **2GB / 1 vCPU**, but Vercel reports this deployment as a **1GB** container service, and
+      which figure is the running Function's memory limit is not confirmed. Peak memory there is
       still unmeasured, so this stays open with the load test.*
 - [ ] Smoke test the built image end to end: `POST /promokit` with a real key over HTTPS returns
       four `status:"ok"` slots, and the poster `data:` URL decodes to a 1080×1350 PNG.
@@ -401,6 +400,10 @@ Also added, because it is what CI is *for*: the image is built **and served** on
       POST routes declared after auth, so it keys on an authenticated caller, and `GET /health`
       carries no such dependency. Counters are in process, so the bound is per instance — recorded
       in `deployment.md`, with a proxy-level limit recommended alongside it.*
+      *On Vercel that proxy-level limit is what is missing: the counters reset on every cold start
+      and are per instance, so the in-process bound is not a dependable spend bound there
+      ([`deployment.md`](deployment.md#vercel--the-live-deployment)). The dependable one is a
+      rate-limit rule in the Vercel Firewall on `/promokit*`, and **none is configured**.*
 - [x] **API key management.** `PROMOKIT_API_KEY` is one static shared secret with no rotation path
       and no per-host key. Acceptable for one host; document the rotation procedure. Auth itself is
       correct — constant-time compare, fails closed with no key configured (`auth.py`), covered by
@@ -441,7 +444,10 @@ Also added, because it is what CI is *for*: the image is built **and served** on
       any run over a network; see [`deployment.md`](deployment.md#tls-termination--gates-any-run-over-a-network).*
       *Closed by the platform: Vercel terminates TLS on every deployment URL, and there is no
       proxy read timeout to set — the Function's maximum duration is the ceiling, 300s by default
-      against the 45s worst case ([`deployment.md`](deployment.md#vercel--the-live-deployment)).*
+      against the 45s worst case ([`deployment.md`](deployment.md#vercel--the-live-deployment)).
+      The TLS half is confirmed live. The 300s is Vercel's documented default, not exercised: with
+      no provider key set, the slowest request run there took 5.2s, so a 45s request surviving the
+      platform rides with the blocker-1 smoke test.*
 - [x] `.env` is correctly gitignored and untracked (verified) — confirm the deploy platform's
       secret store is used rather than a mounted `.env`. *`.env` is gitignored, untracked, and
       excluded by `.dockerignore`; `make docker-run` passes both keys through from the caller's

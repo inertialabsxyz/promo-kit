@@ -406,12 +406,12 @@ repo. Grant it access and run `vercel git connect` to enable it.
 | Section above | On Vercel |
 |---|---|
 | TLS termination | Automatic on every deployment URL. Nothing to configure. |
-| Proxy read timeout (60s) | Not configurable as such; the Function's maximum duration is the ceiling, and its 300s default sits well above the 45s worst case. |
+| Proxy read timeout (60s) | Not configurable as such; the Function's maximum duration is the ceiling, and its 300s default sits well above the 45s worst case. That figure is from Vercel's docs, not exercised: with no provider key set, the slowest request run there took 5.2s. |
 | Request body limit (1MB) | Not configurable. The platform caps a Function's request and response bodies at **4.5MB**, so the Pydantic field bounds are the enforced line: a 2MB body with a valid key came back as a structured `400`, not a `500`, and a 5MB body was refused by the platform with `413 FUNCTION_PAYLOAD_TOO_LARGE` before reaching the service. |
 | Response size | The same 4.5MB cap, against a ~530KB kit. No limit sits below the response. |
 | Route exposure | `vercel.json` routes every path to the service **except** `/docs`, `/redoc` and `/openapi.json`, which Vercel answers with its own `404`. `tests/unit/test_vercel_config.py` guards both directions. Confirmed live: the three schema paths `404`, `/health` is `200` without a key, and both POST routes are `401` without one. |
 | `--ipc=host` / `--shm-size` | Neither exists here and neither was needed: 20 concurrent `POST /promokit` requests all returned a 1080×1350 poster. |
-| `MEMORY=1g` | Local only. The Function runs on the Standard instance, 2GB / 1 vCPU. |
+| `MEMORY=1g` | Local only. Vercel's docs give the Standard instance as 2GB / 1 vCPU, but Vercel reports this deployment as a **1GB** container service; which figure is the running Function's memory limit is not confirmed, and peak memory there is unmeasured. |
 
 ### What behaves differently
 
