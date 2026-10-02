@@ -84,6 +84,7 @@ async function getJson(path) {
   } catch {
     throw new ConsoleError(`the console itself is unreachable — GET ${path} failed`);
   }
+  if (response.status === 401) return toLogin();
   if (!response.ok) throw new ConsoleError(`GET ${path} returned ${response.status}`);
   return response.json();
 }
@@ -101,10 +102,20 @@ async function postJson(path, body) {
   }
   // The console proxies the call, so a non-2xx here is the call never completing — most often
   // because there is nothing listening at the base URL.
+  if (response.status === 401) return toLogin();
+  // The console's own refusal — the daily run limit — carries its reason; say it as given.
+  if (response.status === 429) throw new ConsoleError((await response.json()).detail);
   if (!response.ok) {
     throw new ConsoleError(`${serviceUnreachable()} (the console replied ${response.status})`);
   }
   return response.json();
+}
+
+// A 401 from the console's own API means the session lapsed (logins are only on when hosted).
+// The promise never settles: the page is leaving, so there is nothing for the caller to render.
+function toLogin() {
+  window.location.assign("/login");
+  return new Promise(() => {});
 }
 
 function serviceUnreachable() {
@@ -609,6 +620,10 @@ async function init() {
   await reporting(async () => {
     state.config = await getJson("/api/config");
     document.getElementById("base-url").textContent = state.config.base_url;
+    if (state.config.login) {
+      document.getElementById("who").textContent = state.config.labeller;
+      document.getElementById("session").hidden = false;
+    }
     await loadPresets();
     await refreshHistory();
   });

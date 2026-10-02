@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>promo-kit dev console — log in</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+    <style>
+      .login {
+        max-width: 22rem;
+        margin: 4rem auto;
+        padding: 0 1rem;
+      }
+    </style>
+    <script type="module" src="/static/login.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>promo-kit dev console</h1>
+    </header>
+
+    <main class="login">
+      <form id="login-form" autocomplete="on">
+        <label class="field"
+          >name <input type="text" id="name" autocomplete="username" required autofocus
+        /></label>
+        <label class="field"
+          >access code
+          <input type="password" id="code" autocomplete="current-password" required
+        /></label>
+        <button type="submit" id="login">log in</button>
+        <p id="login-error" role="alert" hidden></p>
+      </form>
+    </main>
+  </body>
+</html>
