@@ -9,7 +9,9 @@
 
 ## 1. Overview
 
-promo-kit is a standalone, stateless HTTP service. It accepts an event's details, generates four marketing assets (social copy, poster image, SEO landing-page content, email draft), and returns them as an editable structured object. The host ticket system stores the result, presents it for editing/approval, and drives publishing. promo-kit itself publishes nothing and stores nothing persistent (per Decision D1 in the requirements); automated publishing of approved assets is assigned to the separate promo-tor service (D5).
+promo-kit is a standalone, stateless HTTP service. It accepts an event's details, generates four marketing assets (social copy, poster image, SEO landing-page content, email draft), and returns them as an editable structured object. The host stores the result, collects edits and approval, and drives publishing. promo-kit itself publishes nothing and stores nothing persistent (per Decision D1 in the requirements).
+
+In the agreed deployment the host is the separate **promo-tor** service (D5; specified, not yet built), not the ticket system: efimera ticket asks promo-tor to promote an event, and promo-tor calls promo-kit. promo-tor owns storage, approvals, publishing to the user/organisation's linked accounts, and monitoring of deadlines and other indicators — and asks the efimera ticket user for approval before every publish and every follow-up action.
 
 Design principles: **decoupled** (HTTP only, no host DB access), **draft-first** (human approves), **fail-soft** (one asset failing doesn't sink the request), and **configurable** (providers, prompts, templates are config).
 
@@ -18,21 +20,25 @@ Design principles: **decoupled** (HTTP only, no host DB access), **draft-first**
 ## 2. System context
 
 ```
-┌──────────────────────┐        HTTP (POST /promokit)        ┌───────────────────────┐
-│   Host ticket system  │  ───────────────────────────────►  │      promo-kit         │
-│  (Node/JS, self-owned)│                                     │   (stateless service)  │
-│                       │  ◄───────────────────────────────  │                        │
-│  - stores event       │        promo kit (JSON)             │  - orchestrates        │
-│  - stores promo kit   │                                     │    asset generators    │
-│  - review/edit UI     │                                     │  - no persistence      │
-│  - publishing         │                                     │                        │
-└──────────────────────┘                                     └───────────┬───────────┘
-                                                                          │
-                                          ┌───────────────────────────────┼───────────────────────────┐
-                                          ▼                ▼               ▼                            ▼
-                                     LLM provider     Image render     (templating)                 (templating)
-                                     (copy + email)   (poster)         landing content              — all in-process
+┌──────────────────────┐   promote event    ┌──────────────────────┐  HTTP (POST /promokit)  ┌───────────────────────┐
+│    efimera ticket     │  ───────────────►  │      promo-tor        │  ────────────────────►  │      promo-kit         │
+│  (Node/JS, self-owned)│                    │  (stateful service)   │                         │   (stateless service)  │
+│                       │  ◄───────────────  │                       │  ◄────────────────────  │                        │
+│  - stores event       │  drafts, proposed  │  - stores promo kit   │     promo kit (JSON)    │  - orchestrates        │
+│  - user feedback      │  actions           │  - approvals          │                         │    asset generators    │
+│  - user approval      │                    │  - publishing to      │                         │  - no persistence      │
+│                       │  ───────────────►  │    linked accounts    │                         │                        │
+│                       │  feedback,         │  - monitors deadlines │                         │                        │
+│                       │  approval          │    and indicators     │                         │                        │
+└──────────────────────┘                    └──────────────────────┘                         └───────────┬───────────┘
+                                                                                                          │
+                                                                          ┌───────────────────────────────┼───────────────────────────┐
+                                                                          ▼                ▼               ▼                            ▼
+                                                                     LLM provider     Image render     (templating)                 (templating)
+                                                                     (copy + email)   (poster)         landing content              — all in-process
 ```
+
+promo-tor is the only caller of promo-kit in this deployment; efimera ticket never calls it directly, and nothing flows from promo-kit back to efimera ticket except through promo-tor. Any other host may still call the same API (NFR-1).
 
 External dependency in v1 is the **LLM provider** (copy + email). Poster and landing content are produced by in-process templating (LLM optionally assists landing body copy).
 
@@ -215,7 +221,7 @@ Single containerised Python service (FastAPI on an ASGI server such as uvicorn),
 - **New asset types** (e.g. short video script, printable flyer): add a generator module + a response slot; orchestrator fan-out is additive.
 - **New platforms:** add to the platform config; social prompt adapts.
 - **Stateful mode:** if a future host lacks its own storage, add a persistence layer + GET/PATCH/regenerate-by-id without changing the generators.
-- **Direct publishing:** assigned to the separate **promo-tor** service (requirements D5; specified, not yet built), which calls promo-kit as a host; intentionally kept out of promo-kit so the service stays a pure generator.
+- **Direct publishing and promotion monitoring:** assigned to the separate **promo-tor** service (requirements D5; specified, not yet built), which calls promo-kit as a host; intentionally kept out of promo-kit so the service stays a pure generator. Follow-up actions promo-tor proposes after monitoring reach promo-kit only as ordinary generate/regenerate calls.
 
 ---
 

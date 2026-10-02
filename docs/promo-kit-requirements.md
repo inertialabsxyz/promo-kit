@@ -13,6 +13,8 @@ A small culture centre runs a custom, self-owned online ticket system (Node/JS).
 
 **promo-kit** is a standalone service that takes the basic details of an event and returns a bundle of editable marketing assets ("a promo kit"). It runs independently of the ticket system and is consumed over an HTTP API, so it behaves as a plugin: no coupling to the host system's database or internals.
 
+In the agreed deployment the ticket system (**efimera ticket**) does not call promo-kit directly. It asks the separate **promo-tor** service to promote an event, and promo-tor is the host that calls promo-kit (see D5). Throughout this document "the host" means whichever system calls the API — promo-tor in that deployment.
+
 ---
 
 ## 2. Goals
@@ -52,7 +54,7 @@ A small culture centre runs a custom, self-owned online ticket system (Node/JS).
 ## 4. Key decisions
 
 **D1 — Stateless service; host owns storage and edits.**
-promo-kit generates and returns a promo kit as JSON. The host ticket system stores the draft, renders it for editing, persists edits, and drives publishing. Rationale: simplest, most plugin-like design; no database in the service; edit state lives where the event lives. *(Alternative: a stateful variant persisting kits with GET/PATCH/regenerate endpoints — deferred unless a host without its own storage needs it.)*
+promo-kit generates and returns a promo kit as JSON. The host stores the draft, persists edits, and drives publishing; in the agreed deployment that host is promo-tor, with review and approval coming from the efimera ticket user (D5). Rationale: simplest, most plugin-like design; no database in the service; edit state lives where the event lives. *(Alternative: a stateful variant persisting kits with GET/PATCH/regenerate endpoints — deferred unless a host without its own storage needs it.)*
 
 **D2 — Draft-and-approve, always.** No asset is auto-published. Protects brand voice and factual accuracy (dates, prices, names) for a small brand.
 
@@ -61,6 +63,15 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 **D4 — Python stack; posters via headless-browser CSS templates.** The service is built in **Python** for consistency with the team's other projects. Because promo-kit is decoupled from the Node/JS host (D1, NFR-1), the service language is a free choice. Posters (FR-3) are authored as **HTML+CSS templates** and rasterised with a **headless browser (Playwright for Python)** — this gives full modern-CSS layout, free text wrapping/overflow handling for variable-length event copy, and theming via CSS variables (colours, fonts, logo). *(Alternative considered: Node + Satori for a browserless, ~100ms, no-Chromium render. Rejected to keep a single Python stack; the cost is shipping Chromium in the container and ~1–2s per render, acceptable at the centre's event volume.)*
 
 **D5 — Publishing lives in a separate service, promo-tor; promo-kit stays a pure generator.** Automated, scheduled publishing of approved assets — to social channels, an email provider and a hosted landing page — is assigned to **promo-tor** ([`inertialabsxyz/promo-tor`](https://github.com/inertialabsxyz/promo-tor), private; requirements agreed, not yet built), a separate stateful service that calls promo-kit over this HTTP API like any other host. promo-tor owns storage, approvals (each bound to a hash of the exact content approved), scheduling, channel credentials and publishing; promo-kit's D1 (stateless) and D2 (draft-and-approve) are unchanged — promo-tor automates only the *carrying out* of an approval, never the granting of one, and publishes only content a human has approved. Rationale: publishing needs a database, a scheduler, retries, idempotency and OAuth credentials, none of which belong in a stateless, eval-gated generator. *(Alternative considered: a publishing module inside promo-kit — rejected; it would break D1 and couple promo-kit's release cycle to publishing concerns.)*
+
+The agreed flow, end to end:
+
+1. **efimera ticket** requests promo-tor to promote one of its events.
+2. **promo-tor** captures the event and posts it to promo-kit (`POST /promokit`) to generate the promotional assets. promo-tor is promo-kit's only caller in this deployment; efimera ticket never calls promo-kit directly.
+3. promo-tor gets feedback on the drafts from the efimera ticket user and, with that user's approval, posts the content to the accounts linked for the user/organisation.
+4. promo-tor monitors deadlines and other indicators and decides whether an action is needed to improve the promotion — always asking the efimera ticket user for approval before acting.
+
+Step 4 widens promo-tor's remit from carrying out a schedule to proposing changes to it, but not its authority: a proposed action is a draft like any other, and D2 applies to it unchanged. Monitoring, like publishing, is stateful and lives entirely in promo-tor; promo-kit's part in it is limited to generating or regenerating assets (FR-7) when promo-tor asks.
 
 ---
 
@@ -131,8 +142,8 @@ promo-kit generates and returns a promo kit as JSON. The host ticket system stor
 ## 9. Assumptions
 
 - The host system provides title, description, image, category/tags, and event date/time per event for v0; other fields (venue, price) may be added later.
-- The host system provides the review/edit/approve UI and storage (per D1).
-- Publishing (posting, emailing) is handled by the host, promo-tor (D5) and/or third-party providers, not promo-kit.
+- The host provides storage (per D1); review, feedback and approval come from the efimera ticket user, relayed through promo-tor (D5).
+- Publishing (posting, emailing) and promotion monitoring are handled by promo-tor (D5) and/or third-party providers, not promo-kit.
 - Event volume is low enough that per-request LLM/image cost is negligible.
 
 ---
