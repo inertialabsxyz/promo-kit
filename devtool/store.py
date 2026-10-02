@@ -120,17 +120,22 @@ class SqlStore:
         connection = self._connect()
         if not self._ready:
             serial = _SERIAL[self._dialect]
-            for statement in (
-                f"CREATE TABLE IF NOT EXISTS console_run_ids (id {serial}, "
-                "created_by TEXT NOT NULL, created_at TEXT NOT NULL)",
-                "CREATE TABLE IF NOT EXISTS console_runs ("
-                "run_id TEXT PRIMARY KEY, number BIGINT NOT NULL, created_by TEXT NOT NULL, "
-                "created_at TEXT NOT NULL, record TEXT NOT NULL)",
-                f"CREATE TABLE IF NOT EXISTS console_labels (id {serial}, "
-                "labeller TEXT NOT NULL, comparison_id TEXT NOT NULL, label TEXT NOT NULL)",
-            ):
-                connection.execute(statement)
-            connection.commit()
+            try:
+                for statement in (
+                    f"CREATE TABLE IF NOT EXISTS console_run_ids (id {serial}, "
+                    "created_by TEXT NOT NULL, created_at TEXT NOT NULL)",
+                    "CREATE TABLE IF NOT EXISTS console_runs ("
+                    "run_id TEXT PRIMARY KEY, number BIGINT NOT NULL, created_by TEXT NOT NULL, "
+                    "created_at TEXT NOT NULL, record TEXT NOT NULL)",
+                    f"CREATE TABLE IF NOT EXISTS console_labels (id {serial}, "
+                    "labeller TEXT NOT NULL, comparison_id TEXT NOT NULL, label TEXT NOT NULL)",
+                ):
+                    connection.execute(statement)
+                connection.commit()
+            except BaseException:
+                # The caller never receives this connection, so nobody else can close it.
+                connection.close()
+                raise
             self._ready = True
         return connection
 

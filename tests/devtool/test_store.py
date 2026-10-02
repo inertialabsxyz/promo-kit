@@ -172,3 +172,24 @@ def test_postgres_statements_use_the_drivers_placeholder() -> None:
     # would fail on the first hosted request and nowhere in this suite.
     postgres = store.SqlStore(lambda: sqlite3.connect(":memory:"), "postgres")
     assert postgres._sql("SELECT 1 WHERE a = ? AND b = ?") == "SELECT 1 WHERE a = %s AND b = %s"
+
+
+def test_a_connection_is_closed_when_creating_the_tables_fails() -> None:
+    # One connection per call, against a database with a small connection budget: a failure
+    # before the connection is handed to its caller must not leave it open.
+    class Refusing:
+        closed = False
+
+        def execute(self, sql: str, parameters: object = None, /) -> object:
+            raise RuntimeError("permission denied for schema public")
+
+        def commit(self) -> None: ...
+
+        def close(self) -> None:
+            self.closed = True
+
+    connection = Refusing()
+    refused = store.SqlStore(lambda: connection, "postgres")
+    with pytest.raises(RuntimeError):
+        refused.list_runs()
+    assert connection.closed
