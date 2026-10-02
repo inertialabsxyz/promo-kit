@@ -1,15 +1,72 @@
-/* A dev tool, not a product: legibility over polish. The only things worth styling loudly are the
-   ones a developer is looking for — a failed asset and an over-limit caption. */
+/* The console wears Efímera's design system — the admin treatment of it: the same tokens, fonts and
+   buttons as efimera-ticket, applied calmly to a data-dense tool. The tokens below are lifted
+   verbatim from efimera-ticket's `src/app/globals.css`; its `planning/design-system.md` is the
+   source of truth, so re-lift rather than re-theme if the two drift.
+
+   Still a test tool: the only things styled loudly are the ones a tester is looking for — a failed
+   asset and an over-limit caption. */
+
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..700&family=Archivo:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap");
 
 :root {
-  --ink: #1b1b1f;
-  --muted: #5c5f66;
-  --line: #d5d7dd;
-  --paper: #fbfbfc;
-  --ok: #17692f;
-  --warn: #8a5a00;
-  --bad: #b3261e;
-  --bad-tint: #fdeceb;
+  color-scheme: light;
+  --paper: #f3efe6;
+  --paper-2: #ece6d8;
+  --ink: #1c1813;
+  --ink-soft: #544c40;
+  --accent: #df4626;
+  --accent-deep: #b8331a;
+  --line: #cbc1ac;
+  --gold: #b08537;
+  --radius: 3px;
+
+  /* Theme-independent: text on an accent fill, the dark header band, the button's hard shadow. */
+  --paper-fixed: #f3efe6;
+  --ink-fixed: #1c1813;
+  --line-fixed: #cbc1ac;
+  --accent-shadow: #b8331a;
+
+  /* The raised card surface — the ticket gradient's light end. */
+  --ticket-from: #fffdf8;
+  --ticket-to: #f6f1e6;
+
+  /* Generated emails and landing pages are not themed; they are always shown on white. */
+  --sheet-fixed: #fff;
+
+  /* The landing page's green pill, for an asset that came back ok. */
+  --ok: #2f6b2c;
+  --ok-tint: #e3f0e1;
+  --ok-line: #bcd9b8;
+
+  --accent-tint: rgb(223 70 38 / 10%);
+
+  /* The one deliberate drop shadow: under a ticket card. */
+  --ticket-shadow: rgb(28 24 19 / 45%);
+
+  --serif: "Fraunces", serif;
+  --sans: "Archivo", sans-serif;
+  --mono: "DM Mono", ui-monospace, monospace;
+}
+
+/* Dark mode follows the device, as in efimera-ticket; only the theme-relative tokens change. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #14110d;
+    --paper-2: #1f1a15;
+    --ink: #ece6d8;
+    --ink-soft: #b3a995;
+    --accent: #df4626;
+    --accent-deep: #ef6b4a;
+    --line: #3a3329;
+    --gold: #c79a4a;
+    --ticket-from: #262019;
+    --ticket-to: #1c1712;
+    --ok: #9fd09b;
+    --ok-tint: #1d2a1c;
+    --ok-line: #35502f;
+    --accent-tint: rgb(223 70 38 / 16%);
+  }
 }
 
 * {
@@ -18,10 +75,18 @@
 
 body {
   margin: 0;
-  padding: 0 1rem 2rem;
-  font: 14px/1.45 ui-sans-serif, system-ui, sans-serif;
+  padding: 0 0 2.5rem;
+  font: 15px/1.5 var(--sans);
   color: var(--ink);
   background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2 {
+  font-family: var(--serif);
+  font-weight: 500;
+  letter-spacing: -0.015em;
 }
 
 h1 {
@@ -30,75 +95,154 @@ h1 {
 }
 
 h2 {
-  font-size: 0.95rem;
+  font-size: 1.2rem;
   margin: 0;
 }
 
+/* Section tags: the brand's eyebrow — small uppercase DM Mono in accent-deep. */
 h3 {
-  font-size: 0.8rem;
-  margin: 0.75rem 0 0.25rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-weight: 400;
+  margin: 0.9rem 0 0.3rem;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
+  letter-spacing: 0.16em;
+  color: var(--accent-deep);
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
 }
 
 h4 {
-  font-size: 0.75rem;
-  margin: 0.5rem 0 0.15rem;
-  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  margin: 0.6rem 0 0.2rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--ink-soft);
+}
+
+a {
+  color: var(--accent-deep);
+  text-underline-offset: 2px;
 }
 
 code,
 pre,
 .value {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
 }
 
+/* --- the header band ------------------------------------------------------------------------ */
+
+/* A dark ink band across the top, as on efimera-ticket's admin pages. It uses the fixed tokens so
+   it stays dark in dark mode. The heading is set as the wordmark: Fraunces 600 with the accent
+   dot. */
 .topbar {
   display: flex;
-  align-items: baseline;
-  gap: 1rem;
-  padding: 0.75rem 0;
-  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.5rem;
+  padding: 0.9rem 1.5rem;
+  color: var(--paper-fixed);
+  background: var(--ink-fixed);
+}
+
+.topbar h1 {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-right: auto;
+  font-size: 1.45rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.topbar h1::after {
+  content: "";
+  width: 9px;
+  height: 9px;
+  margin-bottom: 3px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .target {
   margin: 0;
-  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  color: var(--line-fixed);
+  overflow-wrap: anywhere;
+}
+
+.target code {
+  color: var(--paper-fixed);
+}
+
+.target a {
+  color: var(--line-fixed);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  text-decoration: none;
+  transition: color 0.15s;
+}
+
+.target a:hover {
+  color: var(--paper-fixed);
 }
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(240px, 300px) 1fr;
-  gap: 1rem;
-  padding-top: 1rem;
+  grid-template-columns: minmax(260px, 320px) 1fr;
+  gap: 1.5rem;
+  padding: 1.5rem 1.5rem 0;
   align-items: start;
 }
 
 /* --- the form ------------------------------------------------------------------------------- */
 
+/* Field labels are the API's own field names, so they are set in mono but not uppercased:
+   `brandVoiceExamples` has to stay readable as the name it is. */
 form .field {
   display: block;
-  margin-bottom: 0.5rem;
-  font-size: 0.8rem;
-  color: var(--muted);
+  margin-bottom: 0.75rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
 }
 
 input[type="text"],
+input[type="password"],
 textarea,
 select {
   display: block;
   width: 100%;
-  margin-top: 0.15rem;
-  padding: 0.3rem;
-  font: inherit;
+  margin-top: 0.3rem;
+  padding: 0.5rem 0.65rem;
+  font: 15px/1.4 var(--sans);
+  letter-spacing: 0;
   color: var(--ink);
-  background: #fff;
+  background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: var(--radius);
+  outline: none;
+}
+
+input[type="text"]:focus,
+input[type="password"]:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* The browser's default placeholder grey is unreadable on paper. */
+::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
 }
 
 textarea {
@@ -106,12 +250,13 @@ textarea {
 }
 
 .platforms {
-  margin: 0 0 0.75rem;
-  padding: 0.4rem 0.6rem;
+  margin: 0 0 0.9rem;
+  padding: 0.5rem 0.7rem;
   border: 1px solid var(--line);
-  border-radius: 3px;
-  font-size: 0.8rem;
-  color: var(--muted);
+  border-radius: var(--radius);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--ink-soft);
 }
 
 .platforms label {
@@ -120,43 +265,109 @@ textarea {
 
 .platforms input {
   width: auto;
+  accent-color: var(--accent);
 }
 
+/* The default button is the ghost: an ink outline that inverts on hover. */
 button {
-  font: inherit;
-  padding: 0.35rem 0.7rem;
+  font: 600 0.85rem var(--sans);
+  padding: 0.45rem 0.9rem;
   color: var(--ink);
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  background: transparent;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
   cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s;
 }
 
-#run {
+button:hover {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* The primary button — the brand's accent fill with a hard 2px bottom shadow that compresses when
+   pressed. One per page: the action the page exists for. */
+#run,
+#login {
   width: 100%;
-  font-weight: 600;
+  padding: 0.7rem 1.4rem;
+  font-size: 0.95rem;
+  color: var(--paper-fixed);
+  background: var(--accent);
+  border: 0;
+  box-shadow: 0 2px 0 var(--accent-shadow);
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+
+#run:hover,
+#login:hover {
+  color: var(--paper-fixed);
+  background: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 var(--accent-shadow);
+}
+
+#run:active,
+#login:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--accent-shadow);
+}
+
+#run:disabled,
+#login:disabled {
+  transform: none;
+  box-shadow: 0 2px 0 var(--accent-shadow);
 }
 
 /* --- run history ---------------------------------------------------------------------------- */
 
 .history {
-  margin-top: 1.25rem;
+  margin-top: 1.75rem;
 }
 
-#history-list {
-  margin: 0.5rem 0 0;
+#history-list,
+#pair-list {
+  margin: 0.6rem 0 0;
   padding: 0;
   list-style: none;
   max-height: 40vh;
   overflow-y: auto;
+  border-top: 1px solid var(--line);
 }
 
+/* Rows, not boxes: hairline rules and a paper-2 hover, as in efimera-ticket's admin tables. */
 .history-button {
   width: 100%;
-  margin-bottom: 0.2rem;
+  padding: 0.5rem 0.4rem;
   text-align: left;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.history-button:hover {
+  color: var(--ink);
+  background: var(--paper-2);
 }
 
 /* --- progress ------------------------------------------------------------------------------- */
@@ -166,11 +377,11 @@ button {
    number, so it is the one set in monospace and the one that changes colour when a run overruns. */
 
 .progress {
-  padding: 0.55rem 0.8rem;
-  margin-bottom: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  margin-bottom: 0.9rem;
   border: 1px solid var(--line);
-  border-radius: 3px;
-  background: #fff;
+  border-radius: var(--radius);
+  background: var(--ticket-from);
 }
 
 .progress-track {
@@ -183,16 +394,16 @@ button {
 .progress-fill {
   width: 0;
   height: 100%;
-  background: var(--ok);
+  background: var(--ink);
   transition: width 0.1s linear;
 }
 
 .progress[data-state="slow"] .progress-fill {
-  background: var(--warn);
+  background: var(--gold);
 }
 
 .progress[data-state="overdue"] .progress-fill {
-  background: var(--bad);
+  background: var(--accent);
 }
 
 /* No typical duration to project against (config never arrived) — sweep rather than sit at zero,
@@ -215,23 +426,25 @@ button {
   display: flex;
   align-items: baseline;
   gap: 0.6rem;
-  margin: 0.4rem 0 0;
-  font-size: 0.8rem;
-  color: var(--muted);
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
 }
 
 .progress-elapsed {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-weight: 700;
+  font-family: var(--mono);
+  font-weight: 500;
   color: var(--ink);
 }
 
+/* Gold is too pale to read as text on a light card (3.3:1), so a slow clock keeps its ink and is
+   ruled in gold instead. */
 .progress[data-state="slow"] .progress-elapsed {
-  color: var(--warn);
+  box-shadow: 0 2px 0 var(--gold);
 }
 
 .progress[data-state="overdue"] .progress-elapsed {
-  color: var(--bad);
+  color: var(--accent-deep);
 }
 
 .progress-note {
@@ -240,7 +453,10 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .progress-fill {
+  .progress-fill,
+  button,
+  #run,
+  #login {
     transition: none;
   }
 
@@ -254,12 +470,13 @@ button {
 .run-header {
   display: flex;
   flex-wrap: wrap;
-  gap: 1.25rem;
-  padding: 0.6rem 0.8rem;
-  margin-bottom: 0.75rem;
+  align-items: center;
+  gap: 0.75rem 1.75rem;
+  padding: 0.8rem 1rem;
+  margin-bottom: 0.9rem;
   border: 1px solid var(--line);
-  border-radius: 3px;
-  background: #fff;
+  border-radius: var(--radius);
+  background: linear-gradient(var(--ticket-from), var(--ticket-to));
 }
 
 .run-field {
@@ -268,32 +485,53 @@ button {
 }
 
 .key {
-  font-size: 0.7rem;
+  font-family: var(--mono);
+  font-size: 0.68rem;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
+  letter-spacing: 0.12em;
+  color: var(--ink-soft);
 }
 
 /* The service never echoes a correlation id back, so this is the only handle onto the log line. */
 .correlation .value {
   font-size: 1.05rem;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .value.bad {
-  color: var(--bad);
-  font-weight: 700;
+  color: var(--accent-deep);
+  font-weight: 500;
+}
+
+/* The way on to labelling — a ghost button, pushed to the end of the header. */
+.compare-link {
+  margin-left: auto;
+  padding: 0.45rem 0.9rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--ink);
+  text-decoration: none;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+
+.compare-link:hover {
+  color: var(--paper);
+  background: var(--ink);
 }
 
 /* --- alerts --------------------------------------------------------------------------------- */
 
 .alert {
-  padding: 0.6rem 0.8rem;
-  margin-bottom: 0.75rem;
-  border: 1px solid var(--bad);
-  border-radius: 3px;
-  background: var(--bad-tint);
-  color: var(--bad);
+  padding: 0.7rem 0.9rem;
+  margin-bottom: 0.9rem;
+  border: 1px solid var(--accent-deep);
+  border-radius: var(--radius);
+  background: var(--accent-tint);
+  color: var(--accent-deep);
 }
 
 .alert-title {
@@ -305,7 +543,7 @@ button {
 .alert .details {
   margin: 0.4rem 0 0;
   padding-left: 1.1rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 0.8rem;
   overflow-wrap: anywhere;
 }
@@ -330,43 +568,54 @@ button {
 
 .tab {
   display: flex;
-  align-items: baseline;
-  gap: 0.45rem;
-  padding: 0.4rem 0.8rem;
-  border-radius: 3px 3px 0 0;
-  border-bottom-color: var(--line);
-  color: var(--muted);
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.9rem;
+  font-weight: 400;
+  color: var(--ink-soft);
   background: transparent;
+  border: 1px solid transparent;
+  border-bottom-color: var(--line);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.tab:hover {
+  color: var(--ink);
+  background: var(--paper-2);
 }
 
 .tab[aria-selected="true"] {
   color: var(--ink);
-  font-weight: 600;
-  background: #fff;
-  border-bottom-color: #fff;
+  background: var(--ticket-from);
+  border-color: var(--line);
+  border-bottom-color: var(--ticket-from);
+  box-shadow: inset 0 2px 0 var(--accent);
 }
 
 .tab.failed {
-  border-color: var(--bad);
-  background: var(--bad-tint);
+  border-color: var(--accent-deep);
+  background: var(--accent-tint);
 }
 
 .tab.failed[aria-selected="true"] {
-  border-bottom-color: var(--bad-tint);
+  border-bottom-color: transparent;
 }
 
 .tab-name {
-  font-size: 0.9rem;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
 }
 
 .pane {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 0.8rem;
+  padding: 1rem;
   border: 1px solid var(--line);
-  border-radius: 0 3px 3px 3px;
-  background: #fff;
+  border-radius: 0 var(--radius) var(--radius) var(--radius);
+  background: var(--ticket-from);
 }
 
 /* A `hidden` pane must actually stay down — `display: flex` above would otherwise win. */
@@ -375,37 +624,50 @@ button {
 }
 
 .pane.failed {
-  border-color: var(--bad);
-  background: var(--bad-tint);
+  border-color: var(--accent-deep);
+  background: var(--accent-tint);
 }
 
+/* The status pill — efimera-ticket's: a small DM Mono capsule. */
 .status {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.75rem;
+  padding: 0.1rem 0.55rem;
+  font-family: var(--mono);
+  font-size: 0.66rem;
   text-transform: uppercase;
-  color: var(--muted);
+  letter-spacing: 0.12em;
+  color: var(--ink-soft);
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
 }
 
 .status[data-status="ok"] {
   color: var(--ok);
+  background: var(--ok-tint);
+  border-color: var(--ok-line);
 }
 
+/* Small text on a fill takes the deeper `--accent-shadow` (efimera-ticket's "destructive" pairing):
+   paper on the plain accent is 3.6:1, which only the button's larger, bolder label can carry. */
 .status[data-status="error"] {
-  padding: 0.05rem 0.35rem;
-  color: #fff;
-  font-weight: 700;
-  background: var(--bad);
-  border-radius: 3px;
+  color: var(--paper-fixed);
+  font-weight: 500;
+  background: var(--accent-shadow);
+  border-color: var(--accent-shadow);
 }
 
 /* A generator's message is often a path or a key with no spaces in it, so it has to be allowed to
    break anywhere — otherwise one long token paints out of the pane and widens the page. */
 .message {
   margin: 0.5rem 0 0;
-  color: var(--bad);
-  font-size: 0.8rem;
+  color: var(--accent-deep);
+  font-size: 0.85rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.pane-head {
+  margin-bottom: 0.4rem;
 }
 
 .pane-body {
@@ -416,7 +678,7 @@ button {
 }
 
 .empty {
-  color: var(--muted);
+  color: var(--ink-soft);
   font-style: italic;
 }
 
@@ -429,18 +691,18 @@ button {
 [data-asset="social"] .pane-body {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
-  gap: 0 1.5rem;
+  gap: 0 2rem;
   align-items: start;
 }
 
 .platform-name {
-  color: var(--ink);
   margin-top: 0;
 }
 
+/* The brand's dashed stub line, between one post and the next. */
 .variant {
-  padding-bottom: 0.4rem;
-  border-bottom: 1px dotted var(--line);
+  padding-bottom: 0.6rem;
+  border-bottom: 1px dashed var(--line);
 }
 
 .variant-text,
@@ -451,24 +713,24 @@ button {
 }
 
 .counts {
-  margin: 0.25rem 0 0;
+  margin: 0.35rem 0 0;
   display: flex;
   gap: 0.6rem;
 }
 
 .count {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 0.7rem;
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 /* Over the platform's EV-2 limit — the thing the counters exist to show. */
 .count.over {
-  padding: 0.05rem 0.3rem;
-  color: #fff;
-  font-weight: 700;
-  background: var(--bad);
-  border-radius: 3px;
+  padding: 0.05rem 0.4rem;
+  color: var(--paper-fixed);
+  font-weight: 500;
+  background: var(--accent-shadow);
+  border-radius: var(--radius);
 }
 
 /* --- poster --------------------------------------------------------------------------------- */
@@ -478,9 +740,10 @@ button {
   flex-wrap: wrap;
   gap: 0.6rem;
   margin: 0.4rem 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 0.7rem;
-  color: var(--muted);
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
 }
 
 /* Shown at its own size up to the space available, never blown up past it: the point of the pane is
@@ -491,61 +754,66 @@ button {
   max-height: 64vh;
   height: auto;
   border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 
 /* --- landing + email ------------------------------------------------------------------------ */
 
+/* Generated pages and emails are shown as a recipient would see them: on white, in both themes. */
 .rendered-html {
   width: 100%;
   height: 45vh;
   border: 1px solid var(--line);
-  background: #fff;
+  border-radius: var(--radius);
+  background: var(--sheet-fixed);
 }
 
 .raw-source,
 .json-ld {
   margin: 0;
-  padding: 0.4rem;
+  padding: 0.6rem;
   max-height: 45vh;
   overflow: auto;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  background: #f3f4f6;
+  background: var(--paper-2);
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: var(--radius);
 }
 
 .toggle {
-  padding: 0 0.35rem;
-  font-size: 0.65rem;
-  text-transform: none;
-  letter-spacing: 0;
+  padding: 0.05rem 0.45rem;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-soft);
+  border-color: var(--line);
 }
 
 /* --- regenerate ----------------------------------------------------------------------------- */
 
 .regen {
   display: flex;
-  gap: 0.3rem;
-  margin-top: 0.6rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--line);
+  gap: 0.4rem;
+  margin-top: 0.8rem;
+  padding-top: 0.7rem;
+  border-top: 1px dashed var(--line);
 }
 
 .regen input {
   min-width: 0;
   flex: 1;
   max-width: 40rem;
-  padding: 0.25rem;
-  font: inherit;
-  font-size: 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  margin-top: 0;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.85rem;
 }
 
 .regen button {
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   white-space: nowrap;
 }
 
@@ -553,5 +821,10 @@ button {
 @media (max-width: 1100px) {
   .layout {
     grid-template-columns: 1fr;
+    padding: 1rem 1rem 0;
+  }
+
+  .topbar {
+    padding: 0.8rem 1rem;
   }
 }

@@ -310,6 +310,12 @@ and the login is the only thing in front of that spend.
 
 `GET /api/config` gains `login` (whether logins are on); its `labeller` is the logged-in tester.
 
+**Appearance.** The console wears Efímera's design system, in its calm admin treatment: the colour
+tokens, the three fonts (Fraunces, Archivo, DM Mono), the two button styles and the dark header
+band are lifted from efimera-ticket, whose `planning/design-system.md` is the source of truth. The
+tokens live in `devtool/static/styles.css`; nothing else may hardcode a colour, and dark mode
+follows the device as it does there. Generated emails and landing pages are always shown on white.
+
 **Deployment.** `Containerfile` builds the console image; `vercel.json` deploys it as a second
 service beside the API and binds it privately to that deployment's API. Operating it is in
 `docs/deployment.md`.

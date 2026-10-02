@@ -6,10 +6,42 @@
     <title>promo-kit dev console — log in</title>
     <link rel="stylesheet" href="/static/styles.css" />
     <style>
+      /* The login is a ticket: the brand's card gradient, a hairline border and its one
+         deliberate shadow. */
       .login {
-        max-width: 22rem;
-        margin: 4rem auto;
-        padding: 0 1rem;
+        max-width: 24rem;
+        margin: 4.5rem auto;
+        padding: 1.75rem 1.75rem 1.5rem;
+        background: linear-gradient(var(--ticket-from), var(--ticket-to));
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        box-shadow: 0 18px 40px -24px var(--ticket-shadow);
+      }
+
+      .login .eyebrow {
+        margin: 0 0 0.4rem;
+        font-family: var(--mono);
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.16em;
+        color: var(--accent-deep);
+      }
+
+      .login h2 {
+        margin-bottom: 1.25rem;
+        font-size: 1.6rem;
+      }
+
+      #login-error {
+        margin: 0.9rem 0 0;
+        font-size: 0.85rem;
+        color: var(--accent-deep);
+      }
+
+      @media (max-width: 480px) {
+        .login {
+          margin: 1.5rem 1rem;
+        }
       }
     </style>
     <script type="module" src="/static/login.js"></script>
@@ -20,6 +52,8 @@
     </header>
 
     <main class="login">
+      <p class="eyebrow">trusted testers</p>
+      <h2>Log in</h2>
       <form id="login-form" autocomplete="on">
         <label class="field"
           >name <input type="text" id="name" autocomplete="username" required autofocus

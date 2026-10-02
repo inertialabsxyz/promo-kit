@@ -35,3 +35,6 @@ devtool/runs/
 
 # macOS Finder metadata
 .DS_Store
+
+# Neon CLI's local context (which org/project the CLI is pointed at)
+.neon
