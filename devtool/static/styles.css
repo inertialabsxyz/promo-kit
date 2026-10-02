@@ -239,6 +239,12 @@ select:focus {
   box-shadow: 0 0 0 1px var(--accent);
 }
 
+/* The browser's default placeholder grey is unreadable on paper. */
+::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
 textarea {
   resize: vertical;
 }
