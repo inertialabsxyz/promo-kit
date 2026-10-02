@@ -27,7 +27,12 @@ run also found the one defect no offline test could — the email template resol
 repo-layout path that does not exist inside the image, so every email failed soft in the container
 while the suite stayed green. It is fixed, regression-tested, and probed in CI.
 
-**What remains cannot be closed from a checkout.** Every unticked item below needs one of two
+**It is now deployed.** promo-kit runs on Vercel as a container-image Function, in the same team as
+efimera ticket ([`deployment.md`](deployment.md#vercel--the-live-deployment)). That closed TLS, the
+live auth and route-exposure check and the proxy limits; the notes on the remaining unticked items
+say what the deployment did and did not settle.
+
+**What remained before that could not be closed from a checkout.** Every unticked item below needs one of two
 things this repo does not have: a **deploy platform** (with TLS in front of it), or a **load test**
 at real concurrency. Each carries a note saying which. An honest remainder is worth more than a
 fully-ticked document.
@@ -56,7 +61,8 @@ tail below gates *real* traffic (with one exception, noted there).
 
 **Steps 0–3 and the whole hardening tail are complete in the repo.** What is written below is kept
 as the record of *why* they were ordered that way — and because the two items that still gate the
-pilot (the live smoke test, TLS) sit inside it.
+pilot (the live smoke test, TLS) sit inside it. *TLS has since been closed by the Vercel
+deployment; the smoke test is waiting only on the provider key being set there.*
 
 0. ✅ **Measure real end-to-end latency, once, against the live provider** (blocker 2, final bullet).
    Every content test replays cassettes, so *no latency number in this repo was real*. This one
@@ -161,6 +167,9 @@ the deployment path.
       **206MiB of the 1GiB limit (20%)** at concurrency 1, against §9's ~300MB estimate. `MEMORY=1g`
       therefore looks right for a single supervised event and is not yet justified for concurrent
       traffic — that is blocker 3's load-test item, which this one still depends on.*
+      *On Vercel there is no instance to size beyond the plan's two shapes: the Function runs on
+      Standard, **2GB / 1 vCPU**, twice the `1g` derived here. Peak memory on that instance is
+      still unmeasured, so this stays open with the load test.*
 - [ ] Smoke test the built image end to end: `POST /promokit` with a real key over HTTPS returns
       four `status:"ok"` slots, and the poster `data:` URL decodes to a 1080×1350 PNG.
       *Run against the built image with a live key — **all four slots `ok`**, poster decoding to
@@ -174,6 +183,11 @@ the deployment path.
       [`deployment.md`](deployment.md#the-live-key-smoke-test--run-this-by-hand) once TLS is in
       front of a real instance; that is the only leg left. Everything not needing the key is
       asserted offline by `tests/integration/test_production_contract.py`.*
+      *Re-run over HTTPS against the Vercel deployment **without a provider key**: `200`, `poster`
+      `ok` and decoding to **(1080, 1350)**, `landing` `ok`, and `social` and `email` failing soft
+      to `status:"error"` exactly as FR-9 specifies. **Still unticked for one reason:
+      `PROMOKIT_ANTHROPIC_API_KEY` is not set on the project**, so the four-`ok` assertion has not
+      run there. Set it and re-run; that is the only leg left.*
 
 ### 2. Social copy fails on live traffic — [issue #4](https://github.com/inertialabsxyz/promo-kit/issues/4)
 
@@ -234,6 +248,12 @@ the per-asset timeout fires.
       from architecture §9's ~300MB-per-render estimate, not measured — `deployment.md` flags the
       figure as provisional. This is the last unmeasured number in the deployment and it is the one
       that decides whether the container OOMs; do it on the first deployment.*
+      *A first probe against the Vercel deployment: 4, 10 and 20 concurrent `POST /promokit`
+      requests (no provider key, so poster and landing only) **all returned a 1080×1350 poster**,
+      the slowest in 4.9s. That shows rendering survives concurrency there without `--ipc=host`.
+      It is not the load test: memory was not measured, Vercel may have spread the requests over
+      several instances, and the provider-backed assets were not exercised. The concurrency to
+      test at is promo-tor's, which is not built.*
 - [x] **Fix the remote-image race.** `page.set_content(..., wait_until="domcontentloaded")` does
       not wait for `event.imageUrl` to load, so the screenshot can be taken before the event image
       paints — a silently image-less poster. *The render now waits for the image to settle under a
@@ -273,11 +293,17 @@ are read once at import, and the defaults are in the README's Configuration sect
       skipped rather than fatal (FR-8). The same policy now guards `event.imageUrl`.*
 - [x] **Make that fetch async.** *`resolve_brand_voice` is `async` and uses `httpx.AsyncClient`;
       name resolution runs on the loop's resolver.*
-- [ ] Set a request body size limit at the proxy/ASGI layer.
+- [x] Set a request body size limit at the proxy/ASGI layer.
       *Needs the deploy platform. The value is chosen and written down — **1MB**, an order of
       magnitude over the largest well-formed request, derived in
       [`deployment.md`](deployment.md#request-body-size) — but only the proxy can enforce it. The
       Pydantic bounds above are the second line and are done.*
+      *Closed by the platform, at a different value: Vercel caps a Function's request body at
+      **4.5MB** and the figure is not configurable, so the 1MB chosen here cannot be enforced.
+      Confirmed live — a 5MB body is refused with `413 FUNCTION_PAYLOAD_TOO_LARGE` before it
+      reaches the service, and a 2MB body with a valid key gets a structured `400` from the
+      Pydantic bounds. Bodies between 1MB and 4.5MB therefore reach the event loop; that is the
+      accepted cost of the platform.*
 
 ### 5. Nothing is observable (NFR-4, NFR-5)
 
@@ -306,6 +332,8 @@ else ever knew.
       *Needs the deploy platform's log/alerting stack. The **signal** exists and is the point of the
       work above: `event="asset"` lines carry `asset`, `status` and `correlation_id`, so the alert
       is a query over them. Nothing in this repo can page anyone.*
+      *The platform is now Vercel and the lines land in its runtime logs. No alert is configured
+      on them yet, so this is still open.*
 - [x] Never log the provider key or the client API key (already `SecretStr`-masked in `Settings`;
       confirm nothing stringifies them once logging exists). *A redactor built from both keys
       rewrites any occurrence out of any log value, and an integration test asserts neither key nor
@@ -378,7 +406,7 @@ Also added, because it is what CI is *for*: the image is built **and served** on
       correct — constant-time compare, fails closed with no key configured (`auth.py`), covered by
       integration tests. *The six-step rotation procedure, including the non-zero-downtime caveat
       and the rollback, is in [`deployment.md`](deployment.md#api-key-rotation).*
-- [ ] Confirm on the live host that every route except `GET /health` requires the key, and that
+- [x] Confirm on the live host that every route except `GET /health` requires the key, and that
       `/docs` exposure is a deliberate decision.
       *Needs the live host. The decision is made and written down — `/docs`, `/redoc` and
       `/openapi.json` are schema-only and should be blocked at the proxy for anything
@@ -387,6 +415,10 @@ Also added, because it is what CI is *for*: the image is built **and served** on
       smoke test: `POST /promokit` without the header is `401`, `GET /health` without one is `200`.
       What is left is the same check against the deployed host behind its proxy; it rides with the
       smoke test in blocker 1.*
+      *Confirmed against the Vercel deployment: `GET /health` is `200` without a key, `POST
+      /promokit` and `POST /promokit/regenerate` are `401` without one, and `/docs`, `/redoc` and
+      `/openapi.json` are `404` — `vercel.json` does not route them to the service, and
+      `tests/unit/test_vercel_config.py` keeps it that way.*
 - [ ] **Response size.** Every kit inlines the poster as a base64 `data:` URL — a ~1080×1350 PNG in
       JSON on every response. Measure it, confirm the host tolerates it, and check no proxy body
       limit sits below it. (Architecture §9 offers an object store as the alternative — deferred,
@@ -397,13 +429,19 @@ Also added, because it is what CI is *for*: the image is built **and served** on
       dominates and the model's copy moves the total by ~4%, so the **2MB** proxy ceiling
       `deployment.md` recommends holds with room to spare. The two halves that remain — confirming
       the *host* tolerates it, and that no proxy limit sits below it — need the deploy.*
-- [ ] Terminate TLS in front of the service and set sane proxy timeouts above the **~45s** worst
+      *The proxy half is closed: Vercel caps a Function's response body at 4.5MB, well above the
+      kit. The host half is not: the host is promo-tor (D5), which is not built, so nothing has
+      yet stored a kit. Unticked for that reason alone.*
+- [x] Terminate TLS in front of the service and set sane proxy timeouts above the **~45s** worst
       case (`asset_timeout_seconds`, raised from 20s by the latency baseline).
       *Needs the deploy platform. The values are chosen: **60s** proxy read timeout, giving headroom
       over the 45s ceiling without letting a hung request hold a connection — a timeout at or below
       45s would cut the connection before the service's own fail-soft path could return the partial
       kit, turning a `200` with one error slot into a gateway error and defeating FR-9. TLS gates
       any run over a network; see [`deployment.md`](deployment.md#tls-termination--gates-any-run-over-a-network).*
+      *Closed by the platform: Vercel terminates TLS on every deployment URL, and there is no
+      proxy read timeout to set — the Function's maximum duration is the ceiling, 300s by default
+      against the 45s worst case ([`deployment.md`](deployment.md#vercel--the-live-deployment)).*
 - [x] `.env` is correctly gitignored and untracked (verified) — confirm the deploy platform's
       secret store is used rather than a mounted `.env`. *`.env` is gitignored, untracked, and
       excluded by `.dockerignore`; `make docker-run` passes both keys through from the caller's
