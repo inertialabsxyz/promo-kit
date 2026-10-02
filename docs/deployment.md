@@ -371,6 +371,72 @@ managed container runtimes), confirm the effective `/dev/shm` size before trusti
 
 ---
 
+## Vercel — the live deployment
+
+promo-kit is deployed to **Vercel** as a container-image Function (beta), in the same team as
+efimera ticket: project `promo-kit`, production at <https://promo-kit-ten.vercel.app>, region
+`iad1`. Everything above describes the container on any host; this section is what is specific to,
+or replaced by, the platform. Figures here were measured against that deployment on 2026-10-02.
+
+### How it is built and shipped
+
+[`vercel.json`](../vercel.json) declares one container service built from the repo's own
+`Dockerfile` — there is no second Dockerfile to drift. Vercel builds the image (about two minutes)
+and stores it in its registry.
+
+```bash
+vercel deploy           # preview — behind Deployment Protection; reach it with `vercel curl`
+vercel deploy --prod    # production
+```
+
+Deploys are run by hand from a linked checkout (`vercel link`). Push-to-deploy is **not** wired:
+connecting the GitHub repository failed at link time, most likely because Vercel's GitHub app has
+no access to this private repo. Grant it access and run `vercel git connect` (or use Connect Git
+in the dashboard) to enable it — after `vercel.json` is on `main`, since production deploys from it.
+
+### What must be set on the project
+
+| Variable | Value | Why |
+|---|---|---|
+| `PORT` | `8000` | Vercel routes to port 80 unless told otherwise; the image serves on 8000 as a non-root user. This must match the port in the `Dockerfile`'s `CMD`. |
+| `PROMOKIT_API_KEY` | secret | Auth fails closed without it. Stored as a Vercel *Secret* variable, so it cannot be read back — keep the value in the host's own secret store. |
+| `PROMOKIT_ANTHROPIC_API_KEY` | secret | Without it `social` and `email` fail soft to `status:"error"`; `poster` and `landing` still return. |
+
+### What the platform replaces
+
+| Section above | On Vercel |
+|---|---|
+| TLS termination | Automatic on every deployment URL. Nothing to configure. |
+| Proxy read timeout (60s) | Not configurable as such; the Function's maximum duration is the ceiling, and its 300s default sits well above the 45s worst case. That figure is from Vercel's docs, not exercised: with no provider key set, the slowest request run there took 5.2s. |
+| Request body limit (1MB) | Not configurable. The platform caps a Function's request and response bodies at **4.5MB**, so the Pydantic field bounds are the enforced line: a 2MB body with a valid key came back as a structured `400`, not a `500`, and a 5MB body was refused by the platform with `413 FUNCTION_PAYLOAD_TOO_LARGE` before reaching the service. |
+| Response size | The same 4.5MB cap, against a ~530KB kit. No limit sits below the response. |
+| Route exposure | `vercel.json` routes every path to the service **except** `/docs`, `/redoc` and `/openapi.json`, which Vercel answers with its own `404`. `tests/unit/test_vercel_config.py` guards both directions. Confirmed live: the three schema paths `404`, `/health` is `200` without a key, and both POST routes are `401` without one. |
+| `--ipc=host` / `--shm-size` | Neither exists here and neither was needed: 20 concurrent `POST /promokit` requests all returned a 1080×1350 poster. |
+| `MEMORY=1g` | Local only. Vercel's docs give the Standard instance as 2GB / 1 vCPU, but Vercel reports this deployment as a **1GB** container service; which figure is the running Function's memory limit is not confirmed, and peak memory there is unmeasured. |
+
+### What behaves differently
+
+- **Scale to zero.** A container Function is stopped after 5 minutes without traffic (30 seconds
+  on a preview), so the next request starts the process and relaunches Chromium.
+  Measured after more than five idle minutes: `GET /health` took **4.7s** cold against 0.3s
+  warm, and a `POST /promokit` (no provider key, so poster and landing only) took **5.2s** cold
+  against 0.8s warm. Roughly 4.5s of cold start, then, on top of a live request's ~20s. At
+  the centre's volume most requests will start cold; the host's client timeout must allow for
+  it.
+- **The in-process rate limit is weaker here.** Its counters reset on every cold start and are per
+  instance, and Vercel adds instances under load, so `PROMOKIT_RATE_LIMIT_PER_MINUTE` is no longer
+  a dependable spend bound. The dependable one is a rate-limit rule in the Vercel Firewall on
+  `/promokit*`. **Not yet configured.**
+- **Logs are per instance, not per request.** Vercel broadcasts the container's stdout to every
+  in-flight request of an instance; the `correlation_id` on each structured line is what ties a
+  line to its request.
+- **Alerting is still open.** The `event="asset"` lines land in Vercel's runtime logs, but nothing
+  pages on a sustained `status:"error"` rate yet (blocker 5).
+- **Image storage is billed** per GB in the container registry, and each deploy stores a new
+  image. Prune old ones with `vercel vcr image ls` / `rm`.
+
+---
+
 ## Health, readiness and liveness
 
 `GET /health` returns `{"status":"ok"}` with no auth and no dependencies — it does not touch the

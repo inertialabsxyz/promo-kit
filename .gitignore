@@ -30,3 +30,5 @@ htmlcov/
 # `devtool/labels/` is deliberately NOT ignored — the human judgement record is committed
 # evidence, exactly as the Layer 2 baseline is.
 devtool/runs/
+.vercel
+.env*
