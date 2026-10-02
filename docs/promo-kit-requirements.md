@@ -71,7 +71,7 @@ The agreed flow, end to end:
 3. promo-tor gets feedback on the drafts from the efimera ticket user and, with that user's approval, posts the content to the accounts linked for the user/organisation.
 4. promo-tor monitors deadlines and other indicators and decides whether an action is needed to improve the promotion — always asking the efimera ticket user for approval before acting.
 
-Step 4 widens promo-tor's remit from carrying out a schedule to proposing changes to it, but not its authority: a proposed action is a draft like any other, and D2 applies to it unchanged. Monitoring, like publishing, is stateful and lives entirely in promo-tor; promo-kit's part in it is limited to generating or regenerating assets (FR-7) when promo-tor asks.
+Step 4 widens promo-tor's remit from carrying out a schedule to proposing actions, but not its authority: a proposed action is a draft like any other, and D2 applies to it unchanged. Monitoring, like publishing, is stateful and lives entirely in promo-tor; promo-kit's part in it is limited to generating or regenerating assets (FR-7) when promo-tor asks.
 
 ---
 
