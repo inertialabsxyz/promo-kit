@@ -20,7 +20,7 @@ Design principles: **decoupled** (HTTP only, no host DB access), **draft-first**
 ## 2. System context
 
 ```
-┌──────────────────────┐   promote event    ┌──────────────────────┐  HTTP (POST /promokit)  ┌───────────────────────┐
+┌───────────────────────┐   promote event    ┌───────────────────────┐  HTTP (POST /promokit)  ┌────────────────────────┐
 │    efimera ticket     │  ───────────────►  │      promo-tor        │  ────────────────────►  │      promo-kit         │
 │  (Node/JS, self-owned)│                    │  (stateful service)   │                         │   (stateless service)  │
 │                       │  ◄───────────────  │                       │  ◄────────────────────  │                        │
@@ -30,12 +30,12 @@ Design principles: **decoupled** (HTTP only, no host DB access), **draft-first**
 │                       │  ───────────────►  │    linked accounts    │                         │                        │
 │                       │  feedback,         │  - monitors deadlines │                         │                        │
 │                       │  approval          │    and indicators     │                         │                        │
-└──────────────────────┘                    └──────────────────────┘                         └───────────┬───────────┘
-                                                                                                          │
-                                                                          ┌───────────────────────────────┼───────────────────────────┐
-                                                                          ▼                ▼               ▼                            ▼
-                                                                     LLM provider     Image render     (templating)                 (templating)
-                                                                     (copy + email)   (poster)         landing content              — all in-process
+└───────────────────────┘                    └───────────────────────┘                         └────────────┬───────────┘
+                                                                                                            │
+                                                                            ┌───────────────────────────────┼───────────────────────────┐
+                                                                            ▼                ▼               ▼                            ▼
+                                                                       LLM provider     Image render     (templating)                 (templating)
+                                                                       (copy + email)   (poster)         landing content              — all in-process
 ```
 
 promo-tor is the only caller of promo-kit in this deployment; efimera ticket never calls it directly, and nothing flows from promo-kit back to efimera ticket except through promo-tor. Any other host may still call the same API (NFR-1).
