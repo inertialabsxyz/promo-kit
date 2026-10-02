@@ -23,19 +23,25 @@ def _config() -> dict[str, Any]:
     return config
 
 
+def _service_for(path: str) -> str | None:
+    # A service is internal unless a rewrite names it, so an unmatched path never reaches a
+    # container — Vercel answers it with its own 404. Rewrites are tried in order and the first
+    # match is final, so the first match is the answer.
+    for rule in _config()["rewrites"]:
+        if re.fullmatch(rule["source"], path):
+            service: str = rule["destination"]["service"]
+            return service
+    return None
+
+
 def _routed(path: str) -> bool:
-    # A service is internal unless a rewrite names it, so an unmatched path never reaches the
-    # container — Vercel answers it with its own 404. Only rewrites whose destination is the
-    # container service count: one pointing anywhere else does not reach the API.
-    return any(
-        rule["destination"] == {"service": "api"} and re.fullmatch(rule["source"], path)
-        for rule in _config()["rewrites"]
-    )
+    return _service_for(path) == "api"
 
 
 def test_container_service_builds_from_the_repo_dockerfile() -> None:
     services = _config()["services"]
-    assert set(services) == {"api"}
+    # `console` is the hosted dev console (tests/devtool/test_vercel_console.py); nothing else.
+    assert set(services) == {"api", "console"}
     service = services["api"]
     assert service["runtime"] == "container"
     # The one Dockerfile CI builds and serves — not a second one that could drift from it.
@@ -44,9 +50,10 @@ def test_container_service_builds_from_the_repo_dockerfile() -> None:
     assert dockerfile.is_file()
 
 
-def test_schema_routes_are_not_routed_to_the_service() -> None:
+def test_schema_routes_are_not_routed_to_any_service() -> None:
+    # Both services are FastAPI apps and both serve these; neither is reachable through Vercel.
     for path in SCHEMA_PATHS:
-        assert not _routed(path), path
+        assert _service_for(path) is None, path
 
 
 def test_every_api_route_is_routed_to_the_service() -> None:

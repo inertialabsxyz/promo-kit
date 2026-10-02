@@ -21,6 +21,11 @@ dev = [
     "ruff",
     "mypy",
 ]
+# The hosted dev console's Postgres driver. Installed only in the console image (`Containerfile`): the service
+# image and the test suite never need it (`devtool/store.py` imports it by name, lazily).
+console = [
+    "psycopg[binary]",
+]
 
 [build-system]
 requires = ["setuptools>=68"]
