@@ -36,6 +36,7 @@ async function getJson(path) {
   } catch {
     throw new ConsoleError(`the console itself is unreachable — GET ${path} failed`);
   }
+  if (response.status === 401) return toLogin();
   if (!response.ok) throw new ConsoleError(`GET ${path} returned ${response.status}`);
   return response.json();
 }
@@ -51,8 +52,15 @@ async function postJson(path, body) {
   } catch {
     throw new ConsoleError(`the console itself is unreachable — POST ${path} failed`);
   }
+  if (response.status === 401) return toLogin();
   if (!response.ok) throw new ConsoleError(`POST ${path} returned ${response.status}`);
   return response.json();
+}
+
+// A 401 from the console's own API means the session lapsed (logins are only on when hosted).
+function toLogin() {
+  window.location.assign("/login");
+  return new Promise(() => {});
 }
 
 function showAlert(message) {

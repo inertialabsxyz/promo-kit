@@ -1,5 +1,7 @@
-# Build context exclusions. The image ships the package, the templates and the lockfile — nothing
-# else. Anything secret or host-specific must stay out of the context entirely, not merely out of
+# Build context exclusions, shared by both images: the service's (`Dockerfile`) and the hosted dev
+# console's (`Containerfile`). Each image takes what it needs by explicit `COPY`, so what is left
+# in the context here is not thereby in either image. The service image ships the package, the
+# templates and the lockfile — nothing else. Anything secret or host-specific must stay out of the context entirely, not merely out of
 # the final layer (docs/deployment.md).
 
 # Secrets — never baked into an image; the deploy platform's secret store supplies these.
@@ -31,13 +33,23 @@ dist/
 .coverage
 htmlcov/
 
-# Tests, docs and dev tooling: not part of the runtime artifact.
-tests/
+# Tests, docs and dev tooling: not part of either runtime artifact — except what the console image
+# copies: `devtool/` itself, the Layer 2 harness it shares renderers with, and the golden set.
+tests/*
+!tests/quality/
+!tests/eval/
+tests/eval/*
+!tests/eval/golden/
 docs/
-devtool/
+# The console's local run store: generated copy, never part of an image.
+devtool/runs/
 Makefile
 README.md
 CLAUDE.md
 pyrightconfig.json
 Dockerfile
+Containerfile
 .dockerignore
+
+# macOS Finder metadata.
+**/.DS_Store

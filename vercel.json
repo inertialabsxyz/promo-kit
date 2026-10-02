@@ -5,12 +5,30 @@
       "runtime": "container",
       "root": ".",
       "entrypoint": "Dockerfile"
+    },
+    "console": {
+      "runtime": "container",
+      "root": ".",
+      "entrypoint": "Containerfile",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "api",
+          "format": "url",
+          "env": "PROMOKIT_CONSOLE_BASE_URL"
+        }
+      ]
     }
   },
   "rewrites": [
-    {
-      "source": "/((?!docs|redoc|openapi\\.json).*)",
-      "destination": { "service": "api" }
-    }
+    { "source": "/health", "destination": { "service": "api" } },
+    { "source": "/promokit", "destination": { "service": "api" } },
+    { "source": "/promokit/(.*)", "destination": { "service": "api" } },
+    { "source": "/", "destination": { "service": "console" } },
+    { "source": "/compare", "destination": { "service": "console" } },
+    { "source": "/login", "destination": { "service": "console" } },
+    { "source": "/logout", "destination": { "service": "console" } },
+    { "source": "/api/(.*)", "destination": { "service": "console" } },
+    { "source": "/static/(.*)", "destination": { "service": "console" } }
   ]
 }

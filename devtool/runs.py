@@ -17,7 +17,7 @@ from devtool.models import RunRecord
 RUNS_DIR = Path(__file__).resolve().parent / "runs"
 
 _RUN_ID_RE = re.compile(r"^r-(\d{4,})$")
-_SUMMARY_FIELDS = (
+SUMMARY_FIELDS = (
     "run_id",
     "correlation_id",
     "created_at",
@@ -67,7 +67,7 @@ def list_summaries(directory: Path | None = None) -> list[dict[str, Any]]:
     if not target.is_dir():
         return []
     summaries = [
-        {field: record[field] for field in _SUMMARY_FIELDS}
+        {field: record[field] for field in SUMMARY_FIELDS}
         for record in (
             json.loads(path.read_text(encoding="utf-8"))
             for path in target.glob("r-*.json")
