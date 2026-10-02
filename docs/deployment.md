@@ -390,8 +390,9 @@ vercel deploy --prod    # production
 ```
 
 Deploys are run by hand from a linked checkout (`vercel link`). Push-to-deploy is **not** wired:
-connecting the GitHub repository failed because Vercel's GitHub app has no access to this private
-repo. Grant it access and run `vercel git connect` to enable it.
+connecting the GitHub repository failed at link time, most likely because Vercel's GitHub app has
+no access to this private repo. Grant it access and run `vercel git connect` (or use Connect Git
+in the dashboard) to enable it — after `vercel.json` is on `main`, since production deploys from it.
 
 ### What must be set on the project
 
