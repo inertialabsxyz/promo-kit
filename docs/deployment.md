@@ -192,7 +192,7 @@ window — accepted for one host (blocker 8), but the procedure has to be writte
 2. **Store** it in the platform's secret store as a *new version*. Do not overwrite the old
    version yet — you want a rollback.
 3. **Tell the host first.** Because a single key is configured at a time, the cutover is not
-   zero-downtime: the ticket system must be ready to switch in the same window, or its calls
+   zero-downtime: the host must be ready to switch in the same window, or its calls
    return `401` until it does. Agree a window outside event-publishing hours.
 4. **Roll the service:** point the env var at the new secret version and restart/redeploy. The
    value is read once per process via the `lru_cache`d `get_settings()`, so a restart is required
@@ -244,7 +244,7 @@ Set the proxy/gateway read timeout **above 60s**. The reasoning, from
 - 60s gives headroom over the 45s ceiling without letting a genuinely hung request hold a
   connection indefinitely.
 
-Set the client-side timeout in the host's ticket system to the same or slightly higher. Note the
+Set the client-side timeout in the host to the same or slightly higher. Note the
 latency baseline's own caveat: those numbers came from a laptop on local broadband, and a
 container on shared infrastructure will be slower. Re-measure from the deployed instance before
 tightening anything.
