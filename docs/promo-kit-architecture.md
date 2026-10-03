@@ -9,11 +9,25 @@
 
 ## 1. Overview
 
-promo-kit is a standalone, stateless HTTP service. It accepts an event's details, generates four marketing assets (social copy, poster image, SEO landing-page content, email draft), and returns them as an editable structured object. The host stores the result, collects edits and approval, and drives publishing. promo-kit itself publishes nothing and stores nothing persistent (per Decision D1 in the requirements).
+promo-kit is a standalone, stateless HTTP service. It accepts the details of an event and generates four marketing assets:
 
-In the agreed deployment the host is the separate **promo-tor** service (D5; specified, not yet built), not the ticket system: efimera ticket asks promo-tor to promote an event, and promo-tor calls promo-kit. promo-tor owns storage, approvals, publishing to the user/organisation's linked accounts, and monitoring of deadlines and other indicators — and asks the efimera ticket user for approval before every publish and every follow-up action.
+- Social copy.
+- A poster image.
+- SEO landing-page content.
+- An email draft.
 
-Design principles: **decoupled** (HTTP only, no host DB access), **draft-first** (human approves), **fail-soft** (one asset failing doesn't sink the request), and **configurable** (providers, prompts, templates are config).
+promo-kit returns the assets as an editable structured object. The host stores the result, collects edits and approval, and controls publication. promo-kit itself publishes nothing and stores no persistent data (Decision D1 in the requirements).
+
+In the agreed deployment, the host is the separate **promo-tor** service (D5). The ticket system is not the host. promo-tor is specified, but it is not built yet. efimera ticket asks promo-tor to promote an event, and promo-tor calls promo-kit.
+
+promo-tor owns storage and approvals. It publishes to the linked accounts of the user or organisation. It also monitors deadlines and other indicators. Before each publication and each follow-up action, promo-tor asks the efimera ticket user for approval.
+
+The design principles are:
+
+- **Decoupled:** promo-kit uses HTTP only. It has no access to the host database.
+- **Draft-first:** a person approves the assets.
+- **Fail-soft:** if one asset fails, the request does not fail.
+- **Configurable:** providers, prompts, and templates are config.
 
 ---
 
@@ -38,42 +52,46 @@ Design principles: **decoupled** (HTTP only, no host DB access), **draft-first**
                                                                        (copy + email)   (poster)         landing content              — all in-process
 ```
 
-promo-tor is the only caller of promo-kit in this deployment; efimera ticket never calls it directly, and nothing flows from promo-kit back to efimera ticket except through promo-tor. Any other host may still call the same API (NFR-1).
+promo-tor is the only caller of promo-kit in this deployment. efimera ticket never calls promo-kit directly. Data goes from promo-kit to efimera ticket only through promo-tor. Other hosts can also call the same API (NFR-1).
 
-External dependency in v1 is the **LLM provider** (copy + email). Poster and landing content are produced by in-process templating (LLM optionally assists landing body copy).
+In v1, the external dependency is the **LLM provider** (copy + email). In-process templating makes the poster and the landing content. As an option, the LLM helps to write the landing body copy.
 
 ---
 
 ## 3. Components
 
-**API layer.** FastAPI (Python) HTTP server. Handles auth, validation, routing, and response shaping. Two endpoints (Section 5).
+**API layer.** This is a FastAPI (Python) HTTP server. It does auth, validation, and routing, and it gives the response its final shape. It has two endpoints (Section 5).
 
-**Orchestrator.** Receives a validated event, fans out to the four asset generators **in parallel**, collects results (including per-asset errors), and assembles the promo kit response.
+**Orchestrator.** The orchestrator receives a validated event. It sends the event to the four asset generators **in parallel** (fan-out). It collects the results, which include per-asset errors. Then it assembles the promo kit response.
 
-**Asset generators** (independent modules, each individually invokable for regeneration):
+**Asset generators.** Each generator is an independent module. You can call each generator alone for regeneration.
 
-- *Social generator* — builds a prompt (event details + brand-voice examples + platform constraints), calls the LLM, returns variants (announce/mid/lastcall) per platform.
-- *Email generator* — LLM-generated subject + HTML body; leaves an unsubscribe placeholder for the host/ESP to fill.
-- *Landing generator* — meta title/description, body copy (optionally LLM-assisted), and schema.org `Event` JSON-LD assembled from event fields.
-- *Poster generator* — renders a template (HTML/CSS → image) filled with title, date, and the event image.
+- *Social generator:* It builds a prompt from the event details, the brand-voice examples, and the platform constraints. It calls the LLM. It returns the variants (announce/mid/lastcall) for each platform.
+- *Email generator:* The LLM generates a subject and an HTML body. The generator leaves an unsubscribe placeholder. The host or the ESP fills this placeholder.
+- *Landing generator:* It makes a meta title, a meta description, and body copy. As an option, the LLM helps with the body copy. It also assembles schema.org `Event` JSON-LD from the event fields.
+- *Poster generator:* It renders a template (HTML/CSS → image). It fills the template with the title, the date, and the event image.
 
-**Provider adapters.** Thin wrappers around the LLM SDK and the image renderer so providers/models are swappable via config.
+**Provider adapters.** These are thin wrappers around the LLM SDK and the image renderer. Because of these wrappers, you can change providers and models through config.
 
-**Config & prompts.** Prompt templates, platform list, poster template, and provider/model settings live in configuration, not code.
+**Config & prompts.** Prompt templates, the platform list, the poster template, and provider/model settings are in configuration, not in code.
 
-**Cross-cutting.** Structured logging, metrics (latency/asset, failures, token usage), and auth middleware.
+**Cross-cutting.** These functions apply to all components:
+
+- Structured logging.
+- Metrics: latency per asset, failures, and token usage.
+- Auth middleware.
 
 ---
 
 ## 4. Data flow
 
-1. Host `POST /promokit` with event details (+ optional brand-voice examples, platform list).
-2. API validates input; rejects with structured error if required fields missing.
-3. Orchestrator invokes the four generators concurrently, each with its own timeout.
-4. Each generator returns its asset **or** an error object; nothing aborts the batch.
-5. Orchestrator assembles the promo kit (each asset carries `status: "ok" | "error"`).
-6. API returns the promo kit JSON. Host stores it and renders editable fields.
-7. (Optional) Host later calls `POST /promokit/regenerate` for a single asset with a steering hint.
+1. The host sends `POST /promokit` with the event details. It can also send brand-voice examples and a platform list.
+2. The API validates the input. If required fields are missing, the API rejects the request with a structured error.
+3. The orchestrator calls the four generators concurrently. Each generator has its own timeout.
+4. Each generator returns its asset **or** an error object. No failure stops the batch.
+5. The orchestrator assembles the promo kit. Each asset has `status: "ok" | "error"`.
+6. The API returns the promo kit JSON. The host stores it and renders editable fields.
+7. Optional: Later, the host calls `POST /promokit/regenerate` for one asset with a steering hint.
 
 ---
 
@@ -120,7 +138,7 @@ Response `200`:
 }
 ```
 
-Partial failure example: an asset object returns `{ "status": "error", "message": "..." }` while siblings remain `ok`. The overall response is still `200`.
+Partial failure example: one asset object returns `{ "status": "error", "message": "..." }`. Its sibling assets stay `ok`. The overall response is still `200`.
 
 ### `POST /promokit/regenerate`
 
@@ -133,105 +151,128 @@ Request:
 }
 ```
 
-Response: the single regenerated asset object (same shape as its slot above).
+Response: the one regenerated asset object. It has the same shape as its slot above.
 
 ### Errors
 
-- `400` — validation error (missing/invalid required fields, or a value over one of the input bounds in §10), structured `{ error, details }`.
-- `401` — missing/invalid API key.
-- `429` — over the per-key rate limit (`Settings.rate_limit_per_minute`), with a `Retry-After` header.
+- `400`: validation error. A required field is missing or invalid, or a value is more than one of the input bounds in §10. The body is structured `{ error, details }`.
+- `401`: the API key is missing or invalid.
+- `429`: the key is over the per-key rate limit (`Settings.rate_limit_per_minute`). The response has a `Retry-After` header.
 
-There is **no `502`**: a provider failure — including a total outage — is a `200` with `status:"error"` on the affected slots. See §11, which settles that contract.
+There is **no `502`**. A provider failure gives a `200` with `status:"error"` on the affected slots. This is also true for a total outage. §11 gives the final decision on this contract.
 
 ### Auth
 
-Static API key or signed token in an `Authorization` header. Provider (LLM/image) keys are server-side only and never returned.
+The caller sends a static API key or a signed token in an `Authorization` header. Provider keys (LLM and image) are on the server only. promo-kit never returns them.
 
 ---
 
 ## 6. Execution model (sync vs. job)
 
-Generation takes seconds. Two supported modes (config/flag):
+Generation takes some seconds. promo-kit supports two modes. A config flag selects the mode.
 
-- **Synchronous** (default for v1): the request blocks until all generators finish or time out. Simple; fine at low volume. Host should call it off its own critical path (e.g. background job when an event is saved).
-- **Job-based** (optional, for scale/robustness): `POST /promokit` returns `202` + a job id; host polls `GET /promokit/jobs/:id` or receives a webhook. Introduce only if synchronous latency becomes a problem. *(Note: a job store reintroduces state — keep it ephemeral, not a promo-kit database, to preserve D1.)*
+- **Synchronous** (default for v1): The request blocks until all generators finish or time out. This mode is simple and is satisfactory at low volume. We recommend that the host calls it outside its own critical path. For example, the host can use a background job after a user saves an event.
+- **Job-based** (optional, for scale and robustness): `POST /promokit` returns `202` and a job id. The host polls `GET /promokit/jobs/:id` or receives a webhook. Add this mode only if synchronous latency becomes a problem.
+
+  NOTE: A job store adds state again. To keep D1, make the job store ephemeral. Do not use a promo-kit database for it.
 
 ---
 
 ## 7. Asset generation detail
 
-**Social.** Prompt = system instructions + brand-voice few-shot + event details + per-platform length/format rules. Returns three variants aimed at the promotion cadence (announce → mid → last-call). Target platforms for v0 are **Instagram** (≤ 2,200 chars, ≤ 30 hashtags) and **X** (≤ 280 chars total). Temperature tuned for varied but on-brand copy.
+**Social.** The prompt has these parts:
 
-**Email.** LLM produces subject + HTML body from the event; template wraps it with header/footer and an `{{unsubscribe}}` placeholder the host/ESP replaces. promo-kit never sends.
+- System instructions.
+- Brand-voice few-shot examples.
+- The event details.
+- Length and format rules for each platform.
 
-**Landing.** Deterministic assembly: meta title/description from title + category + date; `Event` JSON-LD (name, startDate, location, image, offers) from available fields; body copy from the description, optionally polished by the LLM. Output is content, not a hosted page — the host renders it.
+The generator returns three variants for the promotion cadence: announce → mid → last-call. The v0 target platforms are **Instagram** (≤ 2,200 chars, ≤ 30 hashtags) and **X** (≤ 280 chars total). The temperature is tuned to give varied copy that stays on-brand.
 
-**Poster.** HTML/CSS template rendered to PNG via a headless browser (Playwright/Chromium). Template pulls in the event image, title, and date. The v0 default template renders at **1080 × 1350 px (4:5 portrait)** so it doubles as a native Instagram in-feed image. Multiple templates selectable by `templateId` (other sizes such as 1080×1920 and 1080×1080 are post-v0); brand colours/fonts/logo configured via CSS variables (per D4).
+**Email.** The LLM makes a subject and an HTML body from the event. A template wraps the body with a header and a footer. The template also adds an `{{unsubscribe}}` placeholder, which the host or the ESP replaces. promo-kit never sends email.
+
+**Landing.** The assembly is deterministic:
+
+- The meta title and the meta description come from the title, the category, and the date.
+- The `Event` JSON-LD (name, startDate, location, image, offers) comes from the available fields.
+- The body copy comes from the description. As an option, the LLM polishes it.
+
+The output is content, not a hosted page. The host renders it.
+
+**Poster.** A headless browser (Playwright/Chromium) renders an HTML/CSS template to PNG. The template includes the event image, the title, and the date. The v0 default template renders at **1080 × 1350 px (4:5 portrait)**. Thus, it is also a native Instagram in-feed image. You can select from multiple templates with `templateId`. Other sizes, for example 1080×1920 and 1080×1080, are post-v0. CSS variables set the brand colours, fonts, and logo (D4).
 
 ---
 
 ## 8. Technology choices (Python)
 
-The service is built in **Python** for consistency with the team's other projects (per Decision D4). Because promo-kit is decoupled from the Node/JS host (D1, NFR-1), the service language is a free choice.
+The service uses **Python** for consistency with the other projects of the team (Decision D4). Because promo-kit is decoupled from the Node/JS host (D1, NFR-1), the service language is a free choice.
 
 | Concern | Choice | Rationale |
 |---|---|---|
-| Runtime / API | Python + FastAPI (ASGI, e.g. uvicorn) | Consistency with team's Python stack (D4); async-native, auto OpenAPI docs. |
-| Async orchestration | `asyncio` (`gather` with per-asset timeouts) | Fan out the four generators concurrently; per-asset timeouts back graceful partial results (FR-9, NFR-2). |
-| LLM (copy + email) | Anthropic Python SDK (`anthropic` / `AsyncAnthropic`), via adapter | Default provider Anthropic (NFR-3); swappable; few-shot voice. |
-| Poster rendering | HTML/CSS templates → PNG via Playwright (Chromium) | Full modern-CSS layout + theming via CSS variables (D4); no Satori equivalent in Python. |
-| Structured data | schema.org `Event` JSON-LD | Search/aggregator eligibility. |
-| Validation | Pydantic | Structured input validation → clean 400s; models double as response schemas. |
-| Config | env + config file (e.g. `pydantic-settings`) | Providers, prompts, templates, platforms. |
-| Logging/metrics | `structlog` + a metrics client (e.g. `prometheus-client`) | Latency/asset, failures, token usage. |
-| Packaging | Docker (bundles the Playwright Chromium runtime) | Independent, portable deploy. |
-| Optional job mode | `arq` or Celery (Redis) | Only if async/scale needed later. |
+| Runtime / API | Python + FastAPI (ASGI, e.g. uvicorn) | Consistency with the Python stack of the team (D4). It is async-native and makes OpenAPI docs automatically. |
+| Async orchestration | `asyncio` (`gather` with per-asset timeouts) | It runs the four generators concurrently (fan-out). Per-asset timeouts support graceful partial results (FR-9, NFR-2). |
+| LLM (copy + email) | Anthropic Python SDK (`anthropic` / `AsyncAnthropic`), via adapter | The default provider is Anthropic (NFR-3). You can change the provider. Few-shot examples give the brand voice. |
+| Poster rendering | HTML/CSS templates → PNG via Playwright (Chromium) | It supports full modern CSS layout. CSS variables set the theme (D4). Python has no Satori equivalent. |
+| Structured data | schema.org `Event` JSON-LD | It makes the event eligible for search engines and aggregators. |
+| Validation | Pydantic | Structured input validation gives clean 400 responses. The models are also the response schemas. |
+| Config | env + config file (e.g. `pydantic-settings`) | It holds providers, prompts, templates, and platforms. |
+| Logging/metrics | `structlog` + a metrics client (e.g. `prometheus-client`) | It records latency per asset, failures, and token usage. |
+| Packaging | Docker (bundles the Playwright Chromium runtime) | Independent, portable deployment. |
+| Optional job mode | `arq` or Celery (Redis) | Use it only if async operation or scale becomes necessary later. |
 
-Email **sending** is deliberately absent — the host integrates an ESP (Resend/Postmark/etc.). promo-kit emits drafts only.
+promo-kit intentionally does not send email. The host integrates an ESP (Resend, Postmark, or other). promo-kit emits drafts only.
 
 ---
 
 ## 9. Deployment
 
-Single containerised Python service (FastAPI on an ASGI server such as uvicorn), deployed independently of the host (its own host/VM/container platform). The image bundles the Playwright Chromium runtime used for poster rendering, so it is heavier than a pure-API container (~300MB for Chromium) — acceptable at the centre's event volume (see D4). Horizontally scalable — stateless, so any instance can serve any request. Configuration via environment (provider keys, model, API key, template paths). Health endpoint for readiness/liveness. If poster images are returned as URLs rather than inline data, a small object store/CDN bucket is needed to host rendered posters; otherwise return base64/data and let the host store them.
+promo-kit is a single containerised Python service. It runs FastAPI on an ASGI server, for example uvicorn. You deploy it independently of the host, on its own host, VM, or container platform.
+
+The image bundles the Playwright Chromium runtime for poster rendering. Thus, the image is heavier than a pure-API container (about 300MB for Chromium). This size is acceptable at the event volume of the centre (see D4).
+
+The service scales horizontally. Because it is stateless, any instance can serve any request. The environment supplies the configuration: provider keys, model, API key, and template paths. A health endpoint supports readiness and liveness checks.
+
+If promo-kit returns poster images as URLs and not as inline data, a small object store or CDN bucket is necessary for the rendered posters. If not, return base64 or data, and let the host store them.
 
 ---
 
 ## 10. Security & compliance
 
-- API-key/token auth on all endpoints; reject unauthenticated calls.
-- Provider secrets server-side only; never echoed in responses or logs.
-- Input treated as untrusted; validated and length-bounded before prompting.
-- No PII persisted (stateless); logs scrub event free-text where feasible.
-- Email output carries an unsubscribe placeholder so the host stays CAN-SPAM/GDPR-compliant on send; promo-kit does not send and holds no recipient lists.
+- All endpoints use API-key or token auth. promo-kit rejects unauthenticated calls.
+- Provider secrets stay on the server only. They never appear in responses or logs.
+- promo-kit treats input as untrusted. It validates the input and limits its length before it makes a prompt.
+- promo-kit persists no PII because it is stateless. Where possible, the logs remove event free-text.
+- The email output has an unsubscribe placeholder. Thus, the host stays compliant with CAN-SPAM and GDPR when it sends. promo-kit does not send email and holds no recipient lists.
 
 ---
 
 ## 11. Failure handling
 
-- Per-asset timeouts; a slow/failing generator yields `status:"error"` for that asset only.
-- Provider errors retried with backoff a small number of times within the asset's timeout. `Settings.provider_max_retries` (1) and `Settings.provider_timeout_seconds` (35s) are passed explicitly to the provider client; the sizing that keeps a retry inside `asset_timeout_seconds` (45s) is derived in [`latency-baseline.md`](latency-baseline.md) Conclusion 2. A hung first attempt burns the whole per-attempt timeout and leaves no room for a retry, so the asset fails soft at 45s — correct FR-9 behaviour, not a regression.
-- Overall request succeeds (`200`) as long as the orchestrator runs. **A total upstream outage is also a `200`**, with every provider-backed asset reporting `status:"error"` and the deterministic assets (landing, poster) still returning usable output. An earlier draft of this section specified `502`; FR-9 is the stronger requirement and a partial kit is more useful to the host than an error, so fail-soft wins and the service never returns `502` for a provider failure. Callers detect an outage from the per-asset `status` fields, which they must already read, rather than from the HTTP status. Pinned by `tests/integration/test_observability_api.py`.
-- All failures logged with correlation id for tracing (`observability.log_asset`, called from `orchestrator._run_generator`).
+- Each asset has its own timeout. If a generator is slow or fails, only that asset gets `status:"error"`.
+- If a provider error occurs, promo-kit retries a small number of times with backoff, within the timeout of the asset. promo-kit passes `Settings.provider_max_retries` (1) and `Settings.provider_timeout_seconds` (35s) explicitly to the provider client. [`latency-baseline.md`](latency-baseline.md) Conclusion 2 derives the size values that keep a retry inside `asset_timeout_seconds` (45s). A first attempt that hangs uses all of the per-attempt timeout. Then no time is left for a retry, and the asset fails soft at 45s. This is correct FR-9 behaviour, not a regression.
+- The overall request succeeds (`200`) if the orchestrator runs. **A total upstream outage also gives a `200`.** In that case, each provider-backed asset reports `status:"error"`. The deterministic assets (landing, poster) still return usable output.
+
+  An earlier draft of this section specified `502`. FR-9 is the stronger requirement, and a partial kit is more useful to the host than an error. Thus, fail-soft wins, and the service never returns `502` for a provider failure. Callers find an outage from the per-asset `status` fields, not from the HTTP status. Callers must already read these fields. `tests/integration/test_observability_api.py` pins this behaviour.
+- promo-kit logs all failures with a correlation id, so that you can trace them (`observability.log_asset`, called from `orchestrator._run_generator`).
 
 ---
 
 ## 12. Extensibility
 
-- **New asset types** (e.g. short video script, printable flyer): add a generator module + a response slot; orchestrator fan-out is additive.
-- **New platforms:** add to the platform config; social prompt adapts.
-- **Stateful mode:** if a future host lacks its own storage, add a persistence layer + GET/PATCH/regenerate-by-id without changing the generators.
-- **Direct publishing and promotion monitoring:** assigned to the separate **promo-tor** service (requirements D5; specified, not yet built), which calls promo-kit as a host; intentionally kept out of promo-kit so the service stays a pure generator. Follow-up actions promo-tor proposes after monitoring reach promo-kit only as ordinary generate/regenerate calls.
+- **New asset types** (for example, a short video script or a printable flyer): Add a generator module and a response slot. The orchestrator fan-out is additive.
+- **New platforms:** Add the platform to the platform config. The social prompt adapts.
+- **Stateful mode:** If a future host has no storage of its own, add a persistence layer and GET/PATCH/regenerate-by-id. The generators do not change.
+- **Direct publishing and promotion monitoring:** These functions belong to the separate **promo-tor** service (requirements D5). promo-tor is specified, but it is not built yet. promo-tor calls promo-kit as a host. These functions are intentionally not in promo-kit, so that the service stays a pure generator. After promo-tor monitors a promotion, it can propose follow-up actions. These actions get to promo-kit only as usual generate or regenerate calls.
 
 ---
 
 ## 13. Phased delivery
 
-1. **Skeleton** — FastAPI app, auth, validation, orchestrator, empty response shape.
-2. **Social** — social generator end-to-end (proves prompt + response contract).
-3. **Email** — reuses LLM layer; adds email slot.
-4. **Landing** — deterministic content + JSON-LD.
-5. **Poster** — template rendering to image (most build effort; last).
-6. **Regenerate endpoint** — single-asset re-roll with hint (can land alongside Social).
+1. **Skeleton:** FastAPI app, auth, validation, orchestrator, and an empty response shape.
+2. **Social:** The social generator from end to end. This phase proves the prompt and the response contract.
+3. **Email:** This phase uses the LLM layer again and adds the email slot.
+4. **Landing:** Deterministic content and JSON-LD.
+5. **Poster:** Template render to image. This phase has the most build effort, so it is last.
+6. **Regenerate endpoint:** A single-asset re-roll with a hint. This phase can occur at the same time as Social.
 
-Each phase is independently deployable; the response contract is stable from Phase 1, with later assets filling their slots.
+You can deploy each phase independently. The response contract is stable from Phase 1. Later phases fill their asset slots.
