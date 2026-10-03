@@ -320,6 +320,10 @@ nor `make test-eval` can reach it, and every test skips unless `PROMOKIT_QUALITY
 either side of the judge are free — `make eval-baseline` captures the accepted baseline by
 replaying the committed cassettes, with no key and no network.
 
+The judge itself is examined against the tester labels from the dev console (`make eval-agreement`).
+[`docs/console-guide.md`](docs/console-guide.md) gives the tester procedure (Part 1) and the
+procedure to evaluate the judge and change its rubric (Part 2).
+
 **EV-9** (brand-voice fit) is not implemented: it scores output against the host's supplied example
 posts, and the golden set has none. See [`docs/production-checklist.md`](docs/production-checklist.md).
 

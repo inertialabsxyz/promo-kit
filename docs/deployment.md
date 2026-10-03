@@ -474,8 +474,10 @@ in that browser; a copied cookie stays valid until its code changes or its seven
 
 **Getting the labels out.** *export labels* in the console header (or `GET /api/labels/export`
 with a session) downloads every tester's labels as `labels.jsonl` lines. Any logged-in tester can
-do this, so testers judge blind in the console but are trusted not to read the export first. Append them to
-`devtool/labels/labels.jsonl` and commit; that file is what `make eval-agreement` reads.
+do this, so testers judge blind in the console but are trusted not to read the export first. Each
+export has all labels again. Add only the new lines to `devtool/labels/labels.jsonl` and commit
+the file. `make eval-agreement` reads that file. The procedure is in
+[`console-guide.md`](console-guide.md#11-put-the-labels-into-the-repository).
 
 **What to know.**
 
