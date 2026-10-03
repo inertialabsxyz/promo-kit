@@ -1,89 +1,123 @@
 # promo-kit
 
-A standalone, **stateless** HTTP service that turns an event's basic details into a bundle of
-editable marketing assets — a "promo kit". It runs independently of any host system and is
-consumed over an HTTP API, so it behaves as a plugin: no coupling to the host's database or code.
+promo-kit is a standalone, **stateless** HTTP service. It uses the basic details of an event to
+make a set of editable marketing assets. This set is a "promo kit". The service runs independently
+of a host system, and a host uses it through an HTTP API. Thus, it operates as a plugin. It does
+not connect to the database or the code of the host.
 
-Given an event (title, description, image, date, category, optional venue/price), it returns four
-assets, each individually editable and each carrying its own status:
+The input is an event: title, description, image, date, category, and optional venue and price.
+The output is four assets. You can edit each asset independently, and each asset has its own status:
 
-- **Social copy** — announce / mid-cycle / last-call variants per platform (Instagram, X).
-- **Poster image** — an HTML/CSS template rendered to PNG via a headless browser.
-- **SEO landing content** — meta title/description, body copy, and schema.org `Event` JSON-LD.
-- **Email draft** — subject + HTML body with an unsubscribe placeholder.
+- **Social copy** — announce, mid-cycle, and last-call variants for each platform (Instagram, X).
+- **Poster image** — an HTML/CSS template. A headless browser renders it to PNG.
+- **SEO landing content** — a meta title, a meta description, body copy, and schema.org `Event` JSON-LD.
+- **Email draft** — a subject and an HTML body with an unsubscribe placeholder.
 
-Everything generated is a **draft** for a human to review, edit, and approve. promo-kit publishes
-nothing and stores nothing persistent — the host owns storage, edits, and publishing.
+All generated output is a **draft**. A person must review, edit, and approve it. promo-kit does
+not publish anything and does not keep persistent data. The host owns storage, edits, and publishing.
 
-Full spec: `docs/promo-kit-requirements.md` · `docs/promo-kit-architecture.md`.
+Full specification: `docs/promo-kit-requirements.md` · `docs/promo-kit-architecture.md`.
 
 ## Tech stack
 
 - **Language:** Python.
-- **API:** FastAPI on an ASGI server (uvicorn); Pydantic for validation and response schemas.
-- **Orchestration:** `asyncio` — the four generators fan out concurrently, each with its own
-  timeout, so one failing asset never sinks the request (fail-soft partial results).
-- **LLM:** Anthropic (default), behind a swappable provider adapter; brand voice via few-shot.
-- **Poster rendering:** HTML/CSS templates → PNG via Playwright (Chromium); theming via CSS variables.
-- **Packaging:** Docker (bundles the Playwright Chromium runtime).
+- **API:** FastAPI on an ASGI server (uvicorn). Pydantic does the validation and the response schemas.
+- **Orchestration:** `asyncio`. The four generators run concurrently, and each generator has its
+  own timeout. If one asset fails, the request does not fail (fail-soft partial results).
+- **LLM:** Anthropic is the default. It is behind a provider adapter that you can replace. Brand
+  voice comes from few-shot examples.
+- **Poster rendering:** Playwright (Chromium) renders HTML/CSS templates to PNG. CSS variables
+  control the theme.
+- **Packaging:** Docker. The image contains the Playwright Chromium runtime.
 
 ## Design principles
 
-- **Decoupled / plugin** — interaction is solely via the documented HTTP API (NFR-1).
-- **Draft-and-approve, always** — no asset is auto-published (D2).
-- **Fail-soft** — a failing generator returns `status:"error"` for that asset only (FR-9).
-- **Deterministic where it counts** — the LLM is pinned to a fixed model + low/fixed temperature
-  so evals are reproducible and input facts are never invented (D2, §12).
-- **Configurable** — provider/model, prompts, poster template, and platform list are config, not code.
-- **LLM is content, not control** — routing, validation, and state stay in deterministic code.
+- **Decoupled / plugin** — the only interface is the documented HTTP API (NFR-1).
+- **Draft-and-approve, always** — the service does not publish an asset automatically (D2).
+- **Fail-soft** — if a generator fails, only that asset returns `status:"error"` (FR-9).
+- **Deterministic where it counts** — the LLM uses a fixed model and a low, fixed temperature.
+  Thus, evals are reproducible, and the LLM does not invent input facts (D2, §12).
+- **Configurable** — the provider, model, prompts, poster template, and platform list are
+  configuration, not code.
+- **LLM is content, not control** — deterministic code does the routing, validation, and state.
 
 ## Endpoints
 
-- `POST /promokit` — event in, full promo kit out (always `200`; per-asset errors inline).
-- `POST /promokit/regenerate` — re-roll a single asset with an optional steering hint.
+- `POST /promokit` — an event goes in, and a full promo kit comes out. The status is always
+  `200`. Errors for each asset are in the response body.
+- `POST /promokit/regenerate` — make one asset again, with an optional hint to change the result.
 
 ## Working conventions
 
-The `.claude/rules/` directory holds the enforceable rules — read them before working:
+The `.claude/rules/` directory contains the rules that you must obey. Read them before you start work:
 
-- **`.claude/rules/testing.md`** — the quality gate, test mandate, and the Layer 1 evals.
-- **`.claude/rules/commits.md`** — commit format and scopes; auto-commit each logical change.
-- **`.claude/rules/review-gate.md`** — spawn a review agent before every PR (hard gate).
-- **`.claude/rules/pull-requests.md`** — draft PRs to `main` + the agent run report comment.
+- **`.claude/rules/testing.md`** — the quality gate, the test mandate, and the Layer 1 evals.
+- **`.claude/rules/commits.md`** — the commit format and scopes. Commit each logical change automatically.
+- **`.claude/rules/review-gate.md`** — start a review agent before each PR (hard gate).
+- **`.claude/rules/pull-requests.md`** — draft PRs to `main` and the agent run report comment.
+
+### Writing style
+
+Write all documentation, explanations, rules, and prompts in Simplified Technical English
+(ASD-STE100). Apply these rules:
+
+- Write descriptive sentences of 25 words or fewer. Write procedural sentences of 20 words or fewer.
+- Write paragraphs of 6 sentences or fewer.
+- Use the imperative for instructions. Write one instruction in each sentence.
+- Use the active voice. Use only the simple present, simple past, and simple future tenses.
+- Do not use -ing forms, phrasal verbs, or contractions.
+- Use each word with one meaning only. For example, write "make sure", not "ensure".
+- Use "WARNING:", "CAUTION:", and "NOTE:" for precautions.
+
+Do not change code, commands, identifiers, IDs (FR-n, EV-n), section numbers, or heading text
+that other files link to.
 
 ### Phased / parallel builds
 
-When a build is large enough to split across multiple agents and decomposes into modules with
-disjoint file ownership (e.g. the delivery phases in `docs/promo-kit-architecture.md` §13),
-decompose the spec into a `prompts/` folder of self-contained phased briefs rather than one
-monolithic prompt. Two checked-in templates drive this:
+Some builds are large enough for multiple agents. If such a build divides into modules, and
+each module has a different set of files, divide the specification into phased briefs. Put each
+brief in a `prompts/` folder, and make each brief self-contained. Do not write one large prompt.
+The delivery phases in `docs/promo-kit-architecture.md` §13 are an example. Two templates in the
+repository control this procedure:
 
-- **`.claude/templates/agent-coordination.md`** — the **methodology**: read it first. Derives the
-  module/file-ownership map, the dependency graph → phase assignment, parallel-vs-sequential rules,
-  the Phase 1 foundation/frozen-contracts/stubs pattern, and the final integration phase. Output is
-  one file per phase plus a `prompts/README.md` schedule.
-- **`.claude/templates/agent-prompts.md`** — the **scaffold**: the shape of one filled-in prompt set
-  (sequencing diagram + per-phase Branch / Context / Task / Do Not Touch / Verification).
+- **`.claude/templates/agent-coordination.md`** — the **methodology**. Read it first. It
+  gives these steps:
+  - Make the map of modules and file ownership.
+  - Make the dependency graph, and use it to assign the phases.
+  - Apply the rules for parallel and sequential phases.
+  - Apply the Phase 1 pattern: foundation, frozen contracts, and stubs.
+  - Do the final integration phase.
 
-Invariants: one source of truth (phase files reference the spec by section, never restate it);
-self-contained prompts (no agent reads another's); disjoint ownership enforced by "Do Not Touch";
-stubs first (Phase 1 stubs later modules); freeze shared contracts (types, schema, config) in
-Phase 1; a consumer mocks a producer's stub, never implements it; concrete verification (commands +
-expected output); sequential by default — parallelise only when independence is proven.
+  The output is one file for each phase and a `prompts/README.md` schedule.
+- **`.claude/templates/agent-prompts.md`** — the **scaffold**. It shows the shape of one complete
+  prompt set: a sequence diagram, and for each phase the Branch, Context, Task, Do Not Touch, and
+  Verification parts.
+
+These rules always apply:
+
+- Keep one source of truth. Phase files refer to sections of the specification. They do not
+  copy the specification.
+- Make each prompt self-contained. An agent does not read the prompt of a different agent.
+- Give each agent a different set of files. The "Do Not Touch" list enforces this.
+- Write the stubs first. Phase 1 makes stubs for the modules of later phases.
+- Freeze the shared contracts (types, schema, config) in Phase 1.
+- A consumer uses a mock of the stub of a producer. It does not implement the producer.
+- Give concrete verification: commands and the expected output.
+- Run phases in sequence by default. Run phases in parallel only if you can show that they are independent.
 
 ### Quality gate
 
-`make check` (lint + type-check + test) **must pass before every commit** — no exceptions. If it
-fails, diagnose and fix before continuing. `make test-eval` (Layer 1 deterministic evals over the
-golden set) is the additional **pre-PR** gate for any change to a prompt, generator, response
-schema, or provider adapter.
+`make check` (lint, type-check, and test) **must pass before each commit**. There are no
+exceptions. If it fails, find the cause and repair it before you continue. For each change to a
+prompt, generator, response schema, or provider adapter, `make test-eval` must also pass before
+you open a PR. `make test-eval` runs the Layer 1 deterministic evals over the golden set.
 
 ### Golden rules
 
-- Every feature commit ships with a test; every bug fix ships with a regression test.
-- Requirements are the source of truth — implement exactly what `docs/` specifies, no more.
-- The base path must work without any optional step; enrichment (brand-voice links, LLM-polished
-  landing copy) is opt-in and degrades gracefully.
-- Validate untrusted input at the API boundary; trust internal types.
-- Provider keys are server-side only — never echoed in responses or logs.
-</content>
+- Each feature commit must include a test. Each bug fix must include a regression test.
+- The requirements are the source of truth. Implement only what `docs/` specifies.
+- The base path must operate without an optional step. Enrichment is optional (opt-in), for
+  example brand-voice links and LLM-polished landing copy. If enrichment fails, the base path
+  continues to operate (graceful degradation).
+- Validate untrusted input at the API boundary. Trust internal types.
+- Keep provider keys on the server only. Do not show them in responses or logs.
