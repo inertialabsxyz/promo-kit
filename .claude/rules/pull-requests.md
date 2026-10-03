@@ -1,13 +1,24 @@
 # Pull Requests
 
-When all commits on a branch are done, `make check` passes, `make test-eval` passes, and the review agent has reported back, push and open a PR automatically.
+Push the branch and open a PR automatically when these conditions are true:
 
-`make test-eval` is the pre-PR gate that runs the Layer 1 deterministic contract evals over the golden set (requirements §12). It is not included in `make check` because it exercises the full pipeline (LLM + Playwright) and is slower, but it must pass before opening a PR — especially for any change touching a prompt, a generator, the response schema, or a provider adapter.
+1. All commits on the branch are complete.
+2. `make check` passes.
+3. `make test-eval` passes.
+4. The review agent sent its report.
+
+`make test-eval` is the gate before a PR. It runs the Layer 1 deterministic contract evals over
+the golden set (requirements §12). It is not part of `make check` because it runs the full
+pipeline (LLM and Playwright) and is slower. But it must pass before you open a PR. This is
+very important for each change to a prompt, a generator, the response schema, or a provider adapter.
 
 - **Target:** always `main`
-- **State:** always open as **draft**
-- **Title:** `type(scope): short description` — same convention as the commit that drove the work (see `.claude/rules/commits.md`)
-- **Body:** summarise what changed (bullet points from the commits) and reference the relevant requirement/architecture section or delivery phase (e.g. _Implements Phase 2 — Social, `docs/promo-kit-architecture.md` §13; satisfies FR-2, EV-2_)
+- **State:** always open the PR as a **draft**
+- **Title:** `type(scope): short description`. Use the same convention as the commit that
+  started the work (see `.claude/rules/commits.md`).
+- **Body:** give a summary of the changes as bullet points from the commits. Refer to the
+  applicable section of the requirements or architecture, or to the delivery phase. For example:
+  _Implements Phase 2 — Social, `docs/promo-kit-architecture.md` §13; satisfies FR-2, EV-2_
 
 ```bash
 git push -u origin <branch>
@@ -16,9 +27,11 @@ gh pr create --draft --base main --title "..." --body "..."
 
 ## Agent Run Report (PR comment)
 
-Immediately after the PR is created, post an agent run report as a PR comment. Assemble it from:
+Immediately after you make the PR, add an agent run report as a PR comment. Make the report
+from these two sources:
+
 1. `git log main..HEAD --oneline` — the implementation commits
-2. The review agent's returned report (captured earlier)
+2. The report that the review agent sent to you before
 
 ```bash
 gh pr comment <PR-number> --body "$(cat <<'EOF'
@@ -34,5 +47,5 @@ EOF
 )"
 ```
 
-This comment is the permanent record of what every agent did on this branch. It must be posted before the branch is considered done.
-</content>
+This comment is the permanent record of the work of each agent on this branch. You must add
+it before the branch is complete.
