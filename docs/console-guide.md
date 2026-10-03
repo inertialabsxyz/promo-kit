@@ -91,12 +91,12 @@ Labels are the most useful thing that you can give. Each label records one human
 2. Select **compare & label** in the run header.
 3. Read the rubric on the left one time. The automated judge gets the same rubric.
 4. Read the two versions, **Left** and **Right**.
-5. Select **Left better**, **Right better**, or **Tie — I cannot tell**.
-6. Write the reason in the box above the buttons. One sentence is sufficient.
+5. Write the reason in the box above the buttons. One sentence is sufficient.
+6. Select **Left better**, **Right better**, or **Tie — I cannot tell**. The console records the label immediately, with the reason that is in the box.
 
 Each run has a maximum of two pairs: one for the social posts and one for the email. You do not label posters or web pages.
 
-One version is the text that promo-kit wrote for your run. The other version is the text that we accept at this time for that event. The page does not tell you which version is which, and it changes the sides at random. Judge only the words that you see.
+One version is the text that promo-kit wrote for your run. The other version is the text that we accept at this time for that event. The page does not tell you which version is which. For some pairs, it shows the two versions in the opposite order. Judge only the words that you see.
 
 The rubric tells you to examine these criteria, in this order:
 
@@ -185,6 +185,8 @@ The labels do not change the judge automatically. A person reads the report and 
 
 The hosted console keeps the labels in its database. `make eval-agreement` reads only the file `devtool/labels/labels.jsonl`. Thus you must copy the labels from the console to the file.
 
+A local console (`make console`) without a database writes the labels directly to `devtool/labels/labels.jsonl`. For those labels, go to step 4.
+
 1. Log in to the console.
 2. Select **export labels** in the header. The browser downloads `labels.jsonl`. This file has all labels from all testers.
 3. Add only the lines that are not already in the repository file:
@@ -193,6 +195,8 @@ The hosted console keeps the labels in its database. `make eval-agreement` reads
    mkdir -p devtool/labels && touch devtool/labels/labels.jsonl
    grep -vxFf devtool/labels/labels.jsonl ~/Downloads/labels.jsonl >> devtool/labels/labels.jsonl
    ```
+
+   If the browser gives the download a different name, for example `labels (1).jsonl`, use that name in the command. Put quotes around a name that has spaces.
 
    Each export has all labels again. If you append the full export each time, the file gets duplicate lines. The `grep` command adds only the new lines. A label line is always the same text, so this comparison is reliable.
 
