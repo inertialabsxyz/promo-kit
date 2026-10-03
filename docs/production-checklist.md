@@ -99,7 +99,7 @@ The smoke test waits only for the provider key on Vercel.*
    blocker 4 shipped with it.** Social failed soft to `status:"error"` on every live request. Each
    request took about 26s, and the budget at that time was 20s. The sync `httpx.get` in
    `resolve_brand_voice` ran on the event loop inside the same budget. Thus a `gather()` of only the
-   platform calls did not prove the budget. Both fixes landed together. The smoke test of blocker 1
+   platform calls was not sufficient to prove the budget. Both fixes landed together. The smoke test of blocker 1
    is now unblocked, and it needs only a live key.
 2. ✅ **Ship a deployable artifact** (blocker 1). The artifact has these parts:
    - `Dockerfile`
@@ -152,7 +152,7 @@ a web page and an email by hand from the start
 - **Who actually integrates:** The host is the client, not a person. In the agreed deployment, the
   host is promo-tor, not the ticket system (requirements D5). promo-tor calls `POST /promokit` off
   its own request path and stores the JSON. It collects the edits and approval of the staff through
-  efimera ticket. promo-kit is a plugin with no coupling to the database or code of the host (D1,
+  efimera ticket. promo-kit is a plugin that is not coupled to the database or code of the host (D1,
   NFR-1).
 - **What they need that the test suite does not cover:** They need three things:
   - a deployable artifact
@@ -605,7 +605,7 @@ item records *why* it is deferred. Each item also records the **trigger** that p
 
 - **Job-based execution mode** (`202` + poll/webhook,
   [architecture §6](promo-kit-architecture.md#6-execution-model-sync-vs-job)). Synchronous is the
-  documented v1 default. The host must call promo-kit off its own critical path. *Trigger:* the
+  documented v1 default. We expect the host to call promo-kit off its own critical path. *Trigger:* the
   measured p95 latency (blocker 2) is more than the background job of the host tolerates. Another
   trigger is that the host wants to show progress for each asset. Note the caveat of §6: a job store
   adds state again, and it must stay ephemeral to keep D1.
@@ -660,8 +660,8 @@ item records *why* it is deferred. Each item also records the **trigger** that p
   a design conversation for the time after the staff start to see posters.
 - **The host's review/edit/approve UI.** The host side owns it (promo-tor and efimera ticket) per
   D1/D5. Nothing in this repo delivers it. But it is the actual gate on the §11 success metric. Four
-  perfect drafts that the staff cannot easily edit still cost hours. Confirm the plan of the host for
-  this UI before you count the integration as done.
+  perfect drafts that the staff cannot easily edit still cost hours. We recommend that you confirm the
+  plan of the host for this UI before you count the integration as done.
 - **`PROMOKIT_LANDING_POLISH`.** It is off by default. The deterministic landing path always works,
   and the polish degrades back to it. Set it to on intentionally, after a Layer 2 eval shows that it
   actually improves the copy. Layer 2 now exists, but it does **not** cover this flag. EV-10 judges

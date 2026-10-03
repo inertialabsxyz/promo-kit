@@ -174,7 +174,7 @@ The reasons follow, in the order that the budget is used:
   Blocker 8 asks for proxy timeouts "above the ~20s worst case". That figure must also change to
   ~45s.
 
-**Applied in this change.** The checklist's critical-path step 0 applies here. This finding
+**Applied in this change.** The checklist's critical-path step 0 applies here. This result
 **overrides the "Do Not Touch: `config.py`" constraint of issue #4**. Issue #4 assumes that
 concurrency alone closes the gap. The measurement below shows that it does not. Phase 1 otherwise
 owns `config.py`. Phase 1: treat these three fields as already present, and do not add them again.
@@ -253,10 +253,10 @@ each number against the measurement, not against a literal:
 | `provider_timeout_seconds` | SDK default 600s | **35.0** | More than the max completion (25.68s), less than the asset budget |
 
 `provider_max_retries` and `provider_timeout_seconds` have no effect until the provider adapter reads
-them. Phase 2c (blocker 6) owns that wiring. This document gives Phase 2c its numbers.
+them. Phase 2c (blocker 6) owns that work. This document gives Phase 2c its numbers.
 
 These items are still open, outside this repo:
 
-| Setting | Was | Should be | Why |
+| Setting | Was | Correct value | Why |
 |---|---|---|---|
 | Proxy/gateway timeout (blocker 8) | "above ~20s" | **above 45s** | Must be more than the new asset budget |

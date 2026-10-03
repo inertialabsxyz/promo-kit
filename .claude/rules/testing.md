@@ -45,7 +45,7 @@ template, the response contract, or the orchestrator. For each of these changes,
 Layer 1 eval **must** pass. If the change adds new contract behaviour, add a new assertion.
 
 Sometimes a test needs infrastructure that is not available in tests, for example a real
-provider outage. If so, write the reason in the PR description. This must not occur frequently.
+provider outage. If so, write the reason in the PR description. We expect that this is rare.
 
 ## Two test patterns
 
@@ -95,7 +95,7 @@ def test_promokit_returns_all_four_asset_slots(client, auth_headers):
 The repository contains a fixed set of about 15–20 typical event inputs. The set includes short
 and long copy, missing optional fields, unusual characters, and edge cases. The full pipeline
 processes each input. Layer 1 evals are objective assertions that code can examine. They do not
-use a person or a model to make a decision. They agree directly with requirements §12:
+use a person or a model to make a decision. Each eval relates directly to a requirement in §12:
 
 | Eval | Asserts | Requirement |
 |---|---|---|
@@ -129,7 +129,7 @@ combination costs money for no result:
 - **The baseline is free.** The baseline is the judged assets under the *accepted* prompts. The
   Layer 1 cassettes already contain these assets. `make eval-baseline` replays them. It needs no
   key, and its output is the same, byte for byte, each time.
-- **Candidates are usually free.** A prompt change does not agree with any cassette. Thus, you
+- **Candidates are usually free.** No cassette matches a prompt change. Thus, you
   must record the Layer 1 cassettes again. That record pass is the live generation, and the
   replay then gives the output at no cost.
 - **The judge call is always live** because it reads a pair that no cassette contains.
@@ -139,7 +139,7 @@ Two guards make sure that the billed part runs only when you decide to run it:
 - It is outside `tests/eval/`, so `make test-eval` cannot run it.
 - Each test skips unless `PROMOKIT_QUALITY=1`. Only `make test-quality` sets this variable.
 
-**Capture the baseline *before* you record the cassettes again.** A new recording replaces the
+**Capture the baseline *before* you record the cassettes again.** A new record pass replaces the
 accepted output with the output under test. If you capture the baseline after that, the eval
 compares the change to itself. The result is a pass with no value. Use this sequence:
 

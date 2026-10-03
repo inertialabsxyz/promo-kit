@@ -4,14 +4,14 @@ After you complete a feature or a bug fix, and before you open a PR, you **must*
 agent. The review agent examines the work against the source requirements. This gate is
 mandatory, the same as `make check`.
 
-## When to start the review agent
+## When to trigger
 
 Start the review agent one time, when these conditions are true:
 - All implementation commits are complete.
 - `make check` passes on the current branch.
 - You are ready to open the PR.
 
-## How to start the review agent
+## How to spawn the review agent
 
 Use the `Agent` tool. Give it a prompt that includes these items:
 1. The requirements or architecture document, and the section that specifies the requirements
@@ -74,7 +74,7 @@ Send a structured markdown report. Use exactly this format:
 
 Keep the report that the review agent sends. You must put it in the PR comment.
 
-## What the review agent examines
+## What the review agent checks
 
 - Each requirement bullet in the specification section (FR-N / NFR-N / EV-N) has an implementation.
 - The Pydantic models and response schemas that the specification defines exist and have the correct fields.

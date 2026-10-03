@@ -90,8 +90,8 @@ repository control this procedure:
 
   The output is one file for each phase and a `prompts/README.md` schedule.
 - **`.claude/templates/agent-prompts.md`** — the **scaffold**. It shows the shape of one complete
-  prompt set: a sequence diagram, and for each phase the Branch, Context, Task, Do Not Touch, and
-  Verification parts.
+  prompt set. The set has a sequence diagram. For each phase, it has the Branch, Context, Task,
+  Do Not Touch, and Verification parts.
 
 These rules always apply:
 
@@ -115,7 +115,7 @@ you open a PR. `make test-eval` runs the Layer 1 deterministic evals over the go
 ### Golden rules
 
 - Each feature commit must include a test. Each bug fix must include a regression test.
-- The requirements are the source of truth. Implement only what `docs/` specifies.
+- The requirements are the source of truth. Implement exactly what `docs/` specifies, and nothing more.
 - The base path must operate without an optional step. Enrichment is optional (opt-in), for
   example brand-voice links and LLM-polished landing copy. If enrichment fails, the base path
   continues to operate (graceful degradation).
