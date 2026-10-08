@@ -22,7 +22,9 @@ LICENCE_PATH = HARBOUR_DIR / "fonts" / "OFL.txt"
 #   src/styles/admin/fonts/inter-latin-wght-normal.woff2 -> devtool/static/harbour/fonts/
 #   src/styles/admin/fonts/OFL.txt                       -> devtool/static/harbour/fonts/
 # To take a new version: copy the files again, byte for byte, then change the commit and the
-# three checksums here, in one commit. Do not edit a copy.
+# three checksums here, in one commit. Do not edit a copy. The commit is also written in
+# devtool/static/styles.css, in test_console_style.py and in docs/deployment.md ("The design of
+# the console").
 SOURCE_COMMIT = "2915302363733eee314ead0dcbea0ed0e5a502a3"
 SHA256 = {
     TOKENS_PATH: "12820ec5aaf0731a507d4306d71da7878aa25e72e4bfaeb8fa78f7b798ae2f08",

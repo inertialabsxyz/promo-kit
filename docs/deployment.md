@@ -574,10 +574,37 @@ with the procedure above. This is the remedy for a leaked code.
 **Export the labels.** Any tester who is logged in can do this step. Testers judge blind in the
 console. They are trusted not to read the export first.
 
-1. Click *export labels* in the console header. Alternatively, send `GET /api/labels/export` with a
-   session. You get the labels of all testers as `labels.jsonl` lines.
+1. Open the page *Compare and vote*. Open *Technical details* below the list *Pairs*. Click
+   *Download the votes of all testers*. Alternatively, send `GET /api/labels/export` with a
+   session. You get the labels of all testers as `labels.jsonl` lines. The console calls a label
+   a "vote".
 2. Append the lines to `devtool/labels/labels.jsonl`.
 3. Commit the file. `make eval-agreement` reads that file.
+
+**The design of the console.** The console uses the admin design "Harbour". The rules and the
+values are in `planning/admin-design-guidelines.md` of the `efimera-ticket` repository. The
+Efímera Ticket admin area and the promo-tor console use the same design.
+
+- The pages are `devtool/static/index.html` (*Make a promo kit*), `compare.html` (*Compare and
+  vote*) and `login.html` (*Sign in*). The component styles are in `devtool/static/styles.css`.
+- The colours and the sizes are in `devtool/static/harbour/tokens.css`. The font is Inter, in
+  `devtool/static/harbour/fonts/inter-latin-wght-normal.woff2`. Its licence is `OFL.txt` in the
+  same directory. The console hosts the font. It makes no request to a font service.
+- These three files are copies, byte for byte, of `src/styles/admin/tokens.css` and
+  `src/styles/admin/fonts/` in `efimera-ticket`, at commit
+  `2915302363733eee314ead0dcbea0ed0e5a502a3`.
+- CAUTION: Do not change a copy, and do not write a colour value in `styles.css`. To change a
+  value, change it in `efimera-ticket` first. Then copy the files again, and update the commit
+  and the checksums in `tests/devtool/test_harbour_files.py`. Update the commit in
+  `tests/devtool/test_console_style.py`, in `styles.css` and in this section also.
+  `test_harbour_files.py` fails if a copy is different from its recorded checksum.
+- The theme follows the setting of the device (`prefers-color-scheme`). There is no switch.
+- A generated email, web page or poster is not themed. The tester sees it as the recipient does.
+- The labels are words for people. The `id` of each form field is the name of that field in the
+  API, and the console sends the API names (`imageUrl`, `eventDate`, `brandVoiceExamples`,
+  `tweakHint`) without change.
+- The run ID, the correlation ID, the status code and the address of the service are in
+  *Technical details* at the end of the result. Ask a tester for these values in a fault report.
 
 **What to know.**
 

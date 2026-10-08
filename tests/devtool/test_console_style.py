@@ -100,10 +100,12 @@ def _rules() -> str:
     return re.sub(r"/\*.*?\*/", "", STYLES, flags=re.S)
 
 
-def test_the_source_commit_is_recorded_in_the_stylesheet() -> None:
+def test_the_source_commit_is_recorded_in_the_stylesheet_and_in_the_docs() -> None:
     harbour_files = Path(__file__).with_name("test_harbour_files.py").read_text(encoding="utf-8")
+    docs = Path(__file__).resolve().parents[2] / "docs" / "deployment.md"
     assert f'SOURCE_COMMIT = "{SOURCE_COMMIT}"' in harbour_files
     assert SOURCE_COMMIT in STYLES
+    assert SOURCE_COMMIT in docs.read_text(encoding="utf-8")
 
 
 def test_the_light_tokens_are_harbours() -> None:

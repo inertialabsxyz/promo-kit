@@ -5,7 +5,7 @@
  * src/styles/admin/tokens.css in the efimera-ticket repository, at commit
  * 2915302363733eee314ead0dcbea0ed0e5a502a3. Do not change the copy, and do not write a second
  * set of values here. To get new values, copy the file again (docs/deployment.md, "The design of
- * the console"). tests/devtool/test_console_style.py fails if the copy changes.
+ * the console"). tests/devtool/test_harbour_files.py fails if the copy changes.
  *
  * The rules are in planning/admin-design-guidelines.md of efimera-ticket. The most important:
  *  - No hex colour and no rgb() colour in this file. Use a token.
