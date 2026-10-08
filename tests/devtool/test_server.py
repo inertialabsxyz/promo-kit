@@ -168,7 +168,8 @@ def test_both_pages_are_served(console: TestClient, path: str) -> None:
     # routes serve them. The missing-page path stays covered below.
     response = console.get(path)
     assert response.status_code == 200
-    assert "promo-kit dev console" in response.text
+    # The name in the shell (admin design guidelines, decision of 2026-10-08).
+    assert '<span class="brand-name">Promo-kit</span>' in response.text
 
 
 @pytest.mark.parametrize(("path", "filename"), [("/", "index.html"), ("/compare", "compare.html")])

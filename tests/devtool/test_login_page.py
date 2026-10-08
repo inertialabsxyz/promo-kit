@@ -87,7 +87,11 @@ def test_a_wrong_code_says_so_and_stays_on_the_login(page: Page, hosted: str) ->
     page.fill("#name", "ana")
     page.fill("#code", "not-the-access-code")
     page.click("#login")
-    expect(page.locator("#login-error")).to_have_text("unknown name or wrong code")
+    expect(page.locator("#login-error")).to_contain_text(
+        "The name or the access code is not correct."
+    )
+    # Guidelines, "Forms": an error does not clear what the tester typed.
+    expect(page.locator("#name")).to_have_value("ana")
     expect(page).to_have_url(f"{hosted}/login")
 
 
@@ -101,5 +105,33 @@ def test_logging_in_opens_the_console_as_that_tester(page: Page, hosted: str) ->
     expect(page.locator("#who")).to_have_text("ana")
     expect(page.locator("#session")).to_be_visible()
 
-    page.click("text=log out")
+    page.click("text=Sign out")
     expect(page).to_have_url(f"{hosted}/login")
+
+
+@requires_chromium
+@pytest.mark.parametrize("width", [320, 1280])
+def test_the_login_page_has_the_shell_and_fits_the_screen(
+    page: Page, hosted: str, width: int
+) -> None:
+    # The page of the login has the Harbour shell and words. The login itself is the same: the
+    # same two fields, the same `POST /login`, the same cookie (the tests above).
+    page.set_viewport_size({"width": width, "height": 700})
+    page.goto(f"{hosted}/login")
+
+    expect(page.locator("header.nav .brand-name")).to_have_text("Promo-kit")
+    # A person who is not signed in gets no navigation: each area needs a session.
+    expect(page.locator("header.nav nav")).to_have_count(0)
+    expect(page.locator("h1")).to_have_text("Sign in")
+    expect(page.locator("label[for='name']")).to_have_text("Name")
+    expect(page.locator("label[for='code']")).to_have_text("Access code")
+    expect(page.locator("#login")).to_have_text("Sign in")
+    assert not page.evaluate(
+        "document.documentElement.scrollWidth > document.documentElement.clientWidth"
+    )
+    # The font and the tokens load with no session: `/static/` is open.
+    page.wait_for_function("document.fonts.status === 'loaded'")
+    assert page.evaluate("document.fonts.check('16px Inter')")
+    assert page.evaluate("getComputedStyle(document.documentElement).backgroundColor") == (
+        "rgb(243, 246, 245)"
+    )

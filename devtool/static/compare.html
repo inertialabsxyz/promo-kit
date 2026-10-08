@@ -1,142 +1,124 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="admin-theme">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>promo-kit dev console — compare</title>
+    <title>Compare and vote · Promo-kit</title>
+    <link rel="stylesheet" href="/static/harbour/tokens.css" />
     <link rel="stylesheet" href="/static/styles.css" />
-    <!-- The inspect page's stylesheet does the work; only the two-column comparison and the
-         verdict controls are new here, and they are inline so `styles.css` stays Phase 2a's. -->
-    <style>
-      .compare-columns {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 1rem;
-      }
-
-      /* The copy under judgement is set in the body face at reading size: it is what a follower
-         would read, and both sides must look alike in everything but their words. */
-      .candidate-text {
-        margin: 0;
-        font: inherit;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-      }
-
-      .rubric {
-        margin: 0.5rem 0 0;
-        padding: 0.5rem;
-        max-height: 45vh;
-        overflow: auto;
-        font-size: 0.72rem;
-        white-space: pre-wrap;
-        background: var(--paper-2);
-        border: 1px solid var(--line);
-        border-radius: var(--radius);
-      }
-
-      .verdict {
-        margin-top: 1rem;
-        padding: 0.9rem 1rem;
-        background: linear-gradient(var(--ticket-from), var(--ticket-to));
-        border: 1px solid var(--line);
-        border-radius: var(--radius);
-      }
-
-      .verdict-buttons {
-        display: flex;
-        gap: 0.5rem;
-      }
-
-      /* All three verdicts are the same ghost button. None is the accent "primary": a button
-         that looked like the expected answer would lean on the judgement it is there to record. */
-      .verdict-buttons button {
-        flex: 1;
-        padding: 0.65rem 0.9rem;
-      }
-
-      .history-button.current {
-        color: var(--ink);
-        font-weight: 500;
-        background: var(--paper-2);
-        box-shadow: inset 2px 0 0 var(--accent);
-      }
-
-      @media (max-width: 1100px) {
-        .compare-columns {
-          grid-template-columns: 1fr;
-        }
-      }
-    </style>
     <script type="module" src="/static/compare.js"></script>
   </head>
   <body>
-    <header class="topbar">
-      <h1>compare &amp; label</h1>
-      <p class="target">labelling as <code id="labeller">…</code></p>
-      <p class="target"><a href="/">← back to the console</a></p>
+    <header class="nav">
+      <a class="brand" href="/">
+        <span class="logo" aria-hidden="true">Pk</span>
+        <span><span class="brand-name">Promo-kit</span><span class="brand-sub">Test console</span></span>
+      </a>
+      <nav class="links" aria-label="Areas">
+        <a href="/">Make a promo kit</a>
+        <a href="/compare" aria-current="page">Compare and vote</a>
+        <a href="/#earlier-results">Earlier results</a>
+      </nav>
+      <div class="who">
+        <span class="tester" id="tester" hidden>
+          <span class="tester-label">Tester</span>
+          <span class="tester-name" id="labeller">…</span>
+        </span>
+        <span class="who-note">Nothing here is published.</span>
+        <span id="session" hidden><a href="/logout">Sign out</a></span>
+      </div>
     </header>
 
-    <div class="layout">
-      <section class="controls" aria-label="Rubric">
-        <!-- The rubric the judge is given, served from `quality.rubrics` rather than copied here.
-             The human must answer the same question the judge answers, or an agreement rate
-             between them is a comparison of two different questions. -->
-        <h2>the rubric</h2>
-        <pre class="rubric" id="rubric">…</pre>
-
-        <section class="history" aria-label="Pairs">
-          <h2>pairs</h2>
-          <ul id="pair-list"></ul>
-        </section>
-      </section>
-
-      <section class="results">
-        <div class="run-header" id="pair-header">
-          <div class="run-field">
-            <span class="key">progress</span><span class="value" id="progress-count">—</span>
-          </div>
-          <div class="run-field">
-            <span class="key">asset</span><span class="value" id="pair-asset">—</span>
-          </div>
-          <div class="run-field">
-            <span class="key">event</span><span class="value" id="pair-event">—</span>
-          </div>
+    <main class="main">
+      <div class="wrap">
+        <div>
+          <h1>Compare and vote</h1>
+          <p class="lede">
+            Read the two versions of a draft. Then say which one is better. The page does not tell
+            you which version is the new one.
+          </p>
         </div>
 
-        <div id="alert" class="alert" hidden></div>
+        <div class="kit wide-first">
+          <section class="card" aria-labelledby="pair-heading">
+            <div class="card-head" id="pair-header">
+              <h2 id="pair-heading">The two versions</h2>
+              <span class="soft small num" id="progress-count"></span>
+            </div>
+            <p class="pair-facts" id="pair-facts" hidden>
+              <span>Draft: <b id="pair-asset">—</b></span>
+              <span>Event: <b id="pair-event">—</b></span>
+            </p>
 
-        <!-- Neutral headings, deliberately. "new"/"baseline" or "A"/"B" would tell the human which
-             side is the output under test, and the label would then measure loyalty rather than
-             preference — which is the whole reason the presentation order is swapped at all. -->
-        <div class="compare-columns" id="candidates" hidden>
-          <section class="pane candidate" id="candidate-first" data-position="first">
-            <header class="pane-head"><h2>Left</h2></header>
-            <div class="pane-body" data-role="body"></div>
-          </section>
-          <section class="pane candidate" id="candidate-second" data-position="second">
-            <header class="pane-head"><h2>Right</h2></header>
-            <div class="pane-body" data-role="body"></div>
-          </section>
-        </div>
+            <div id="alert" class="notice bad" role="alert" hidden></div>
 
-        <form class="verdict" id="verdict-form" autocomplete="off" hidden>
-          <label class="field"
-            >why? (optional, but the disagreement report is only useful when you say why)
-            <textarea id="reason" rows="2" placeholder="e.g. the last call is more urgent"></textarea>
-          </label>
-          <div class="verdict-buttons">
-            <button type="button" id="choose-first">Left better</button>
-            <button type="button" id="choose-second">Right better</button>
-            <!-- Ties are recorded, not avoided: they are excluded from the agreement rate, and a
-                 human forced to pick when they genuinely cannot tell injects noise into the very
-                 number this exists to produce. -->
-            <button type="button" id="choose-tie">Tie — I cannot tell</button>
+            <!-- Neutral headings, deliberately. "new"/"baseline" or "A"/"B" would tell the human
+                 which side is the output under test, and the label would then measure loyalty
+                 rather than preference — which is the whole reason the presentation order is
+                 swapped at all. -->
+            <div class="compare-columns" id="candidates" hidden>
+              <section class="pane candidate" id="candidate-first" data-position="first">
+                <header class="pane-head"><h2>Left</h2></header>
+                <div class="pane-body" data-role="body"></div>
+              </section>
+              <section class="pane candidate" id="candidate-second" data-position="second">
+                <header class="pane-head"><h2>Right</h2></header>
+                <div class="pane-body" data-role="body"></div>
+              </section>
+            </div>
+
+            <form class="form" id="verdict-form" autocomplete="off" hidden>
+              <div class="field">
+                <label for="reason">Why? <span class="optional">(optional)</span></label>
+                <span class="hint" id="reason-hint"
+                  >Your reason shows us why a person and the automatic judge disagree. For example:
+                  the last call is more urgent.</span
+                >
+                <textarea id="reason" rows="2" aria-describedby="reason-hint"></textarea>
+              </div>
+              <div class="verdict-buttons">
+                <button type="button" class="btn" id="choose-first">Left is better</button>
+                <button type="button" class="btn" id="choose-second">Right is better</button>
+                <!-- Ties are recorded, not avoided: they are excluded from the agreement rate, and
+                     a human forced to pick when they genuinely cannot tell injects noise into the
+                     very number this exists to produce. -->
+                <button type="button" class="btn" id="choose-tie">I cannot tell</button>
+              </div>
+            </form>
+
+            <p class="empty" id="empty" hidden></p>
+          </section>
+
+          <div class="stack">
+            <section class="card" aria-labelledby="rubric-heading">
+              <!-- The rubric the judge is given, served from `quality.rubrics` rather than copied
+                   here. The human must answer the same question the judge answers, or an agreement
+                   rate between them is a comparison of two different questions. -->
+              <h2 id="rubric-heading">How to judge</h2>
+              <p class="soft small">The automatic judge uses the same rules.</p>
+              <pre class="rubric" id="rubric" role="region" tabindex="0" aria-labelledby="rubric-heading">…</pre>
+            </section>
+
+            <section class="card" aria-labelledby="pairs-heading">
+              <h2 id="pairs-heading">Pairs</h2>
+              <p class="soft small">Select a pair to open it. You can change a vote.</p>
+              <ul class="history-list" id="pair-list"></ul>
+              <details class="tech" id="technical">
+                <summary>Technical details</summary>
+                <dl class="tech-list">
+                  <dt>Run</dt>
+                  <dd><code id="run-id">—</code></dd>
+                  <dt>Compared with</dt>
+                  <dd><code id="other-run">—</code></dd>
+                </dl>
+                <p class="tech-body">
+                  <a href="/api/labels/export">Download the votes of all testers (labels.jsonl)</a>
+                </p>
+              </details>
+            </section>
           </div>
-        </form>
-
-        <p class="empty" id="empty" hidden></p>
-      </section>
-    </div>
+        </div>
+      </div>
+    </main>
   </body>
 </html>

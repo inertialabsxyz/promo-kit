@@ -1,4 +1,4 @@
-// The login page. The access code goes to the console's own `/login` and nowhere else; the
+// The page "Sign in". The access code goes to the console's own `/login` and nowhere else; the
 // session it earns is an HttpOnly cookie this script never sees.
 
 const form = document.getElementById("login-form");
@@ -27,9 +27,13 @@ form.addEventListener("submit", async (event) => {
       window.location.assign("/");
       return;
     }
-    fail(response.status === 401 ? "unknown name or wrong code" : `login failed (${response.status})`);
+    fail(
+      response.status === 401
+        ? "The name or the access code is not correct. Examine them, then try again."
+        : `The console could not sign you in (error ${response.status}). Try again in a minute.`,
+    );
   } catch {
-    fail("the console itself is unreachable");
+    fail("The console did not answer. Try again in a minute.");
   } finally {
     button.disabled = false;
   }

@@ -1,70 +1,43 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="admin-theme">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>promo-kit dev console — log in</title>
+    <title>Sign in · Promo-kit</title>
+    <link rel="stylesheet" href="/static/harbour/tokens.css" />
     <link rel="stylesheet" href="/static/styles.css" />
-    <style>
-      /* The login is a ticket: the brand's card gradient, a hairline border and its one
-         deliberate shadow. */
-      .login {
-        max-width: 24rem;
-        margin: 4.5rem auto;
-        padding: 1.75rem 1.75rem 1.5rem;
-        background: linear-gradient(var(--ticket-from), var(--ticket-to));
-        border: 1px solid var(--line);
-        border-radius: var(--radius);
-        box-shadow: 0 18px 40px -24px var(--ticket-shadow);
-      }
-
-      .login .eyebrow {
-        margin: 0 0 0.4rem;
-        font-family: var(--mono);
-        font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.16em;
-        color: var(--accent-deep);
-      }
-
-      .login h2 {
-        margin-bottom: 1.25rem;
-        font-size: 1.6rem;
-      }
-
-      #login-error {
-        margin: 0.9rem 0 0;
-        font-size: 0.85rem;
-        color: var(--accent-deep);
-      }
-
-      @media (max-width: 480px) {
-        .login {
-          margin: 1.5rem 1rem;
-        }
-      }
-    </style>
     <script type="module" src="/static/login.js"></script>
   </head>
   <body>
-    <header class="topbar">
-      <h1>promo-kit dev console</h1>
+    <!-- The shell with no navigation: a person who is not signed in cannot open an area. -->
+    <header class="nav">
+      <a class="brand" href="/">
+        <span class="logo" aria-hidden="true">Pk</span>
+        <span><span class="brand-name">Promo-kit</span><span class="brand-sub">Test console</span></span>
+      </a>
     </header>
 
-    <main class="login">
-      <p class="eyebrow">trusted testers</p>
-      <h2>Log in</h2>
-      <form id="login-form" autocomplete="on">
-        <label class="field"
-          >name <input type="text" id="name" autocomplete="username" required autofocus
-        /></label>
-        <label class="field"
-          >access code
-          <input type="password" id="code" autocomplete="current-password" required
-        /></label>
-        <button type="submit" id="login">log in</button>
-        <p id="login-error" role="alert" hidden></p>
-      </form>
+    <main class="main">
+      <div class="wrap">
+        <section class="card login" aria-labelledby="login-heading">
+          <div>
+            <h1 id="login-heading">Sign in</h1>
+            <p class="lede">This console is for testers. You need a name and an access code.</p>
+          </div>
+          <form class="form" id="login-form" autocomplete="on">
+            <div class="field">
+              <label for="name">Name</label>
+              <input type="text" id="name" autocomplete="username" required autofocus />
+            </div>
+            <div class="field">
+              <label for="code">Access code</label>
+              <input type="password" id="code" autocomplete="current-password" required />
+            </div>
+            <p class="field-error" id="login-error" role="alert" hidden></p>
+            <button type="submit" class="btn primary" id="login">Sign in</button>
+          </form>
+        </section>
+      </div>
     </main>
   </body>
 </html>

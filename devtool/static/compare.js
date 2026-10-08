@@ -1,4 +1,5 @@
-// The compare page: two versions of one asset, side by side, and which one a human prefers.
+// The page "Compare and vote": two versions of one asset, side by side, and which one a human
+// prefers. The page calls a preference a "vote". The API and the stored record call it a label.
 //
 // Three rules run through the file:
 //
@@ -12,7 +13,15 @@
 //   3. Nothing from the API is assigned as markup. Text goes in via `textContent`; the email's
 //      generated `bodyHtml` goes into a sandboxed iframe with no `allow-scripts`.
 
-import { clear, el, htmlField, textField } from "/static/app.js";
+import {
+  ASSET_LABELS,
+  clear,
+  el,
+  htmlField,
+  showTester,
+  technicalDetails,
+  textField,
+} from "/static/app.js";
 
 // `quality.generate.render_email` flattens the asset as `Subject: <subject>\n\n<bodyHtml>`. The
 // human reads that exact string, so the page splits it back apart rather than re-flattening.
@@ -25,7 +34,13 @@ const state = {
   current: null,
 };
 
-class ConsoleError extends Error {}
+/** An error with a message for the tester. `technical` goes in "Technical details". */
+class ConsoleError extends Error {
+  constructor(message, technical) {
+    super(message);
+    this.technical = technical;
+  }
+}
 
 // --- HTTP -------------------------------------------------------------------------------------
 
@@ -34,10 +49,18 @@ async function getJson(path) {
   try {
     response = await fetch(path);
   } catch {
-    throw new ConsoleError(`the console itself is unreachable — GET ${path} failed`);
+    throw new ConsoleError(
+      "The console did not answer. Try again in a minute.",
+      `GET ${path} got no response.`,
+    );
   }
   if (response.status === 401) return toLogin();
-  if (!response.ok) throw new ConsoleError(`GET ${path} returned ${response.status}`);
+  if (!response.ok) {
+    throw new ConsoleError(
+      "The console could not load this page fully. Load the page again.",
+      `GET ${path} returned ${response.status}.`,
+    );
+  }
   return response.json();
 }
 
@@ -50,10 +73,18 @@ async function postJson(path, body) {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new ConsoleError(`the console itself is unreachable — POST ${path} failed`);
+    throw new ConsoleError(
+      "The console did not answer. Your vote is not recorded. Try again in a minute.",
+      `POST ${path} got no response.`,
+    );
   }
   if (response.status === 401) return toLogin();
-  if (!response.ok) throw new ConsoleError(`POST ${path} returned ${response.status}`);
+  if (!response.ok) {
+    throw new ConsoleError(
+      "The console could not record your vote. Try again.",
+      `POST ${path} returned ${response.status}.`,
+    );
+  }
   return response.json();
 }
 
@@ -63,10 +94,11 @@ function toLogin() {
   return new Promise(() => {});
 }
 
-function showAlert(message) {
+function showAlert(message, technical) {
   const alert = document.getElementById("alert");
   clear(alert);
-  alert.appendChild(el("p", "alert-title", message));
+  alert.appendChild(el("p", "notice-title", message));
+  if (technical) alert.appendChild(technicalDetails(el("p", "tech-body", technical)));
   alert.hidden = false;
 }
 
@@ -81,7 +113,8 @@ async function reporting(action) {
   try {
     await action();
   } catch (error) {
-    showAlert(error instanceof ConsoleError ? error.message : String(error));
+    if (error instanceof ConsoleError) showAlert(error.message, error.technical);
+    else showAlert("The page has a fault. Load the page again.", String(error));
   }
 }
 
@@ -101,7 +134,7 @@ function renderCandidate(container, asset, text) {
     const split = splitEmail(text);
     if (split) {
       container.appendChild(textField("subject", split.subject));
-      container.appendChild(htmlField("bodyHtml", split.bodyHtml));
+      container.appendChild(htmlField("bodyHtml", split.bodyHtml, "Email"));
       return;
     }
   }
@@ -122,7 +155,8 @@ function splitEmail(text) {
 function showPair(pair) {
   state.current = pair;
   clearAlert();
-  document.getElementById("pair-asset").textContent = pair.asset;
+  document.getElementById("pair-asset").textContent = ASSET_LABELS[pair.asset] ?? pair.asset;
+  document.getElementById("pair-facts").hidden = false;
   document.getElementById("pair-event").textContent = pair.event_id;
   renderCandidate(
     document.querySelector("#candidate-first [data-role='body']"),
@@ -143,6 +177,7 @@ function showPair(pair) {
 
 function showNothingToLabel(message) {
   state.current = null;
+  document.getElementById("pair-facts").hidden = true;
   document.getElementById("candidates").hidden = true;
   document.getElementById("verdict-form").hidden = true;
   const empty = document.getElementById("empty");
@@ -153,25 +188,31 @@ function showNothingToLabel(message) {
 
 function renderProgress() {
   const done = state.pairs.filter((pair) => pair.already_labelled).length;
-  document.getElementById("progress-count").textContent =
-    `${done} of ${state.pairs.length} pairs labelled`;
+  document.getElementById("progress-count").textContent = state.pairs.length
+    ? `You voted on ${done} of ${state.pairs.length} pairs.`
+    : "";
 }
 
-/** Every pair, so an already-answered one can be reopened — a re-label supersedes cleanly. */
+/**
+ * Every pair, so an already-answered one can be reopened — a re-label supersedes cleanly. Each row
+ * says in words if the tester voted on it: the status is never a mark or a colour only.
+ */
 function renderPairList() {
   const list = document.getElementById("pair-list");
   clear(list);
   for (const pair of state.pairs) {
     const item = el("li", "history-item");
-    const button = el(
-      "button",
-      "history-button",
-      `${pair.already_labelled ? "✓" : "·"} ${pair.asset} · ${pair.event_id}`,
-    );
+    const button = el("button", "history-button");
     button.type = "button";
     button.dataset.comparisonId = pair.comparison_id;
+    button.appendChild(el("span", "history-what", ASSET_LABELS[pair.asset] ?? pair.asset));
+    button.appendChild(el("span", "history-detail", pair.event_id));
+    button.appendChild(
+      pair.already_labelled ? el("span", "pill ok", "Voted") : el("span", "pill", "No vote"),
+    );
     if (state.current && pair.comparison_id === state.current.comparison_id) {
       button.classList.add("current");
+      button.setAttribute("aria-current", "true");
     }
     button.addEventListener("click", () => showPair(pair));
     item.appendChild(button);
@@ -187,7 +228,9 @@ function advance() {
     showPair(next);
     return;
   }
-  showNothingToLabel(`all ${state.pairs.length} pairs are labelled — pick one to re-label`);
+  showNothingToLabel(
+    `You voted on all ${state.pairs.length} pairs. To change a vote, select a pair in the list.`,
+  );
 }
 
 async function submit(position) {
@@ -222,11 +265,16 @@ async function init() {
 
   await reporting(async () => {
     const config = await getJson("/api/config");
-    document.getElementById("labeller").textContent = config.labeller;
+    showTester(config, "labeller");
+    document.getElementById("run-id").textContent = state.runId ?? "none";
+    document.getElementById("other-run").textContent = state.other ?? "the accepted baseline";
     document.getElementById("rubric").textContent = (await getJson("/api/rubric")).copy_quality;
 
     if (!state.runId) {
-      showNothingToLabel("no run to compare — open this page as /compare?run_id=r-0001");
+      showNothingToLabel(
+        "No result is selected. Open “Make a promo kit”, make a promo kit or open an earlier " +
+          "result, then select “Compare two versions and vote”.",
+      );
       return;
     }
     const query = new URLSearchParams({ run_id: state.runId });
@@ -234,8 +282,8 @@ async function init() {
     state.pairs = await getJson(`/api/compare/pairs?${query}`);
     if (!state.pairs.length) {
       showNothingToLabel(
-        `${state.runId} has no pairs to label — its judged assets are either missing, failed, or ` +
-          "byte-identical to what they would be compared against",
+        "This result has no pairs to compare. Its social posts and its email are missing, " +
+          "failed, or the same as the version that they are compared with.",
       );
       return;
     }
