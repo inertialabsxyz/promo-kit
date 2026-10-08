@@ -380,6 +380,11 @@ def test_poster_pane_shows_the_png_and_the_size_it_rendered_at(page: Page, conso
     expect(page.locator("#pane-poster [data-role='dimensions']")).to_have_text(
         f"{POSTER_WIDTH} × {POSTER_HEIGHT} pixels"
     )
+    # The ID of the template is for a builder, thus it is in the closed "Technical details" of
+    # the pane, after the image.
+    expect(page.locator("#pane-poster .template")).to_be_hidden()
+    page.click("#pane-poster details.tech summary")
+    expect(page.locator("#pane-poster .template")).to_be_visible()
     expect(page.locator("#pane-poster .template")).to_have_text("Template: default")
 
 

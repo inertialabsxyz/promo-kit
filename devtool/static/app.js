@@ -649,11 +649,15 @@ function renderPoster(body, asset) {
   const dimensions = el("span", "dimensions num", "The size is not known yet.");
   dimensions.dataset.role = "dimensions";
   meta.appendChild(dimensions);
-  meta.appendChild(el("span", "template", `Template: ${asset.templateId ?? "not known"}`));
   body.appendChild(meta);
+  // The ID of the template is for a builder, thus it goes in "Technical details", after the image.
+  const template = technicalDetails(
+    el("p", "tech-body template", `Template: ${asset.templateId ?? "not known"}`),
+  );
 
   if (!asset.imageUrl) {
     dimensions.textContent = "The service sent no image.";
+    body.appendChild(template);
     return;
   }
   const image = el("img", "poster-image");
@@ -666,6 +670,7 @@ function renderPoster(body, asset) {
   });
   image.src = asset.imageUrl;
   body.appendChild(image);
+  body.appendChild(template);
 }
 
 function renderLanding(body, asset) {
