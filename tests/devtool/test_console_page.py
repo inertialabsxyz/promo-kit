@@ -615,5 +615,10 @@ def test_reloading_a_steering_run_opens_the_asset_it_re_rolled(page: Page, conso
 def test_the_page_never_assigns_markup_into_the_document() -> None:
     # The security rule from the shared conventions, in enforceable form: every value from the API
     # is rendered via textContent or a sandboxed iframe.
-    for path in sorted(STATIC_DIR.iterdir()):
+    # Every page and script, also in a subdirectory. The font is binary and has no script.
+    sources = [p for p in sorted(STATIC_DIR.rglob("*")) if p.suffix in {".html", ".js", ".css"}]
+    assert {"index.html", "compare.html", "login.html", "app.js", "compare.js", "login.js"} <= {
+        p.name for p in sources
+    }
+    for path in sources:
         assert "innerHTML" not in path.read_text(encoding="utf-8"), f"{path.name} assigns markup"

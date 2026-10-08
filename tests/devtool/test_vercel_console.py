@@ -83,6 +83,14 @@ def test_the_console_static_files_are_routed_to_the_console() -> None:
         assert _service_for(f"/static/{name}") == "console"
 
 
+def test_the_token_file_and_the_font_are_routed_to_the_console() -> None:
+    # The Harbour files are in a subdirectory of `static/`. The hosted console must serve them,
+    # or the pages have no colours and no font.
+    for name in ("harbour/tokens.css", "harbour/fonts/inter-latin-wght-normal.woff2"):
+        assert (server.STATIC_DIR / name).is_file()
+        assert _service_for(f"/static/{name}") == "console"
+
+
 def test_the_console_does_not_shadow_the_api() -> None:
     for path in API_PATHS:
         assert _service_for(path) == "api", path
