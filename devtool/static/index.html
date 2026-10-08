@@ -1,246 +1,341 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="admin-theme">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>promo-kit dev console</title>
+    <title>Make a promo kit · Promo-kit</title>
+    <link rel="stylesheet" href="/static/harbour/tokens.css" />
     <link rel="stylesheet" href="/static/styles.css" />
     <script type="module" src="/static/app.js"></script>
   </head>
   <body>
-    <header class="topbar">
-      <h1>promo-kit dev console</h1>
-      <p class="target">driving <code id="base-url">…</code></p>
-      <p class="target" id="session" hidden>
-        logged in as <code id="who">…</code> · <a href="/api/labels/export">export labels</a> ·
-        <a href="/logout">log out</a>
-      </p>
+    <header class="nav">
+      <a class="brand" href="/">
+        <span class="logo" aria-hidden="true">Pk</span>
+        <span><span class="brand-name">Promo-kit</span><span class="brand-sub">Test console</span></span>
+      </a>
+      <nav class="links" aria-label="Areas">
+        <a href="/" aria-current="page">Make a promo kit</a>
+        <a href="/compare">Compare and vote</a>
+        <a href="/#earlier-results">Earlier results</a>
+      </nav>
+      <div class="who">
+        <span class="tester" id="tester" hidden>
+          <span class="tester-label">Tester</span>
+          <span class="tester-name" id="who">…</span>
+        </span>
+        <span class="who-note">Nothing here is published.</span>
+        <span id="session" hidden><a href="/logout">Sign out</a></span>
+      </div>
     </header>
 
-    <div class="layout">
-      <section class="controls" aria-label="Event">
-        <form id="event-form" autocomplete="off">
-          <label class="field"
-            >preset
-            <select id="preset">
-              <option value="">— ad hoc event —</option>
-            </select>
-          </label>
-
-          <label class="field">title <input type="text" id="title" /></label>
-          <label class="field"
-            >description <textarea id="description" rows="4"></textarea>
-          </label>
-          <label class="field">imageUrl <input type="text" id="imageUrl" /></label>
-          <label class="field">category <input type="text" id="category" /></label>
-          <label class="field">eventDate <input type="text" id="eventDate" /></label>
-          <label class="field">venue <input type="text" id="venue" /></label>
-          <label class="field">price <input type="text" id="price" /></label>
-
-          <fieldset class="platforms">
-            <legend>platforms</legend>
-            <label
-              ><input type="checkbox" name="platform" value="instagram" checked />
-              instagram</label
-            >
-            <label><input type="checkbox" name="platform" value="x" checked /> x</label>
-          </fieldset>
-
-          <label class="field"
-            >brandVoiceExamples (one per line)
-            <textarea id="brandVoiceExamples" rows="3"></textarea>
-          </label>
-
-          <button type="submit" id="run">Generate promo kit</button>
-        </form>
-
-        <section class="history" aria-label="Run history">
-          <h2>run history</h2>
-          <ul id="history-list"></ul>
-        </section>
-      </section>
-
-      <section class="results">
-        <!-- In-flight band. The console proxies one blocking call, so the elapsed clock is the only
-             honest number here; the bar is a projection against the measured typical duration and
-             says so once it is exceeded. -->
-        <div id="progress" class="progress" hidden>
-          <div
-            class="progress-track"
-            role="progressbar"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-label="generation progress"
-          >
-            <div class="progress-fill" id="progress-fill"></div>
-          </div>
-          <p class="progress-line">
-            <span id="progress-label">generating…</span>
-            <span class="progress-elapsed" id="progress-elapsed">0.0s</span>
-            <span class="progress-note" id="progress-note"></span>
+    <main class="main">
+      <div class="wrap">
+        <div>
+          <h1>Make a promo kit</h1>
+          <p class="lede">
+            Give the details of an event. You get four drafts: social posts, a poster, a web page
+            and an email.
           </p>
         </div>
 
-        <!-- The correlation id is the prominent field: the service does not echo one back, so it
-             is the only handle tying what is on screen to its line in the service log. -->
-        <div id="run-header" class="run-header" hidden>
-          <div class="run-field">
-            <span class="key">run</span><span class="value" id="run-id">—</span>
-          </div>
-          <div class="run-field correlation">
-            <span class="key">correlation id</span
-            ><span class="value" id="correlation-id">—</span>
-          </div>
-          <div class="run-field">
-            <span class="key">status</span><span class="value" id="status-code">—</span>
-          </div>
-          <div class="run-field">
-            <span class="key">duration</span><span class="value" id="duration">—</span>
-          </div>
-          <a class="compare-link" id="compare-link" href="/compare">compare &amp; label →</a>
+        <!-- The order in this file is the order on a telephone: the event, the result, then the
+             earlier results. On a wide screen the earlier results go below the event. -->
+        <div class="kit">
+          <!-- The `id` of each field is the name of that field in the API of the service. The
+               page sends the names as they are. Only the labels are words for people. -->
+          <form class="card kit-first" id="event-form" autocomplete="off" aria-labelledby="event-heading">
+            <h2 id="event-heading">1. The event</h2>
+
+            <div class="field">
+              <label for="preset">Start from an example</label>
+              <select id="preset">
+                <option value="">No example</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="title">Event name</label>
+              <input type="text" id="title" />
+            </div>
+
+            <div class="field">
+              <label for="description">Description</label>
+              <textarea id="description" rows="4"></textarea>
+            </div>
+
+            <div class="field">
+              <label for="eventDate">Date and time <span class="optional">(optional)</span></label>
+              <span class="hint" id="eventDate-hint">Use this format: 2026-10-16T20:30:00+02:00</span>
+              <input type="text" id="eventDate" aria-describedby="eventDate-hint" />
+            </div>
+
+            <div class="two">
+              <div class="field">
+                <label for="venue">Venue <span class="optional">(optional)</span></label>
+                <input type="text" id="venue" />
+              </div>
+              <div class="field">
+                <label for="price">Price <span class="optional">(optional)</span></label>
+                <input type="text" id="price" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="category">Category <span class="optional">(optional)</span></label>
+              <span class="hint" id="category-hint">For example: Music</span>
+              <input type="text" id="category" aria-describedby="category-hint" />
+            </div>
+
+            <div class="field">
+              <label for="imageUrl">Image <span class="optional">(optional)</span></label>
+              <span class="hint" id="imageUrl-hint"
+                >The web address of the picture of the event. The poster uses it.</span
+              >
+              <input type="text" id="imageUrl" aria-describedby="imageUrl-hint" />
+            </div>
+
+            <fieldset class="field">
+              <legend>Write posts for</legend>
+              <div class="checks">
+                <label
+                  ><input type="checkbox" name="platform" value="instagram" checked />
+                  Instagram</label
+                >
+                <label><input type="checkbox" name="platform" value="x" checked /> X</label>
+              </div>
+            </fieldset>
+
+            <div class="field">
+              <label for="brandVoiceExamples"
+                >Examples of your style <span class="optional">(optional)</span></label
+              >
+              <span class="hint" id="brandVoiceExamples-hint"
+                >Posts that you wrote before. Put one example on each line.</span
+              >
+              <textarea
+                id="brandVoiceExamples"
+                rows="3"
+                aria-describedby="brandVoiceExamples-hint"
+              ></textarea>
+            </div>
+
+            <button type="submit" class="btn primary" id="run">Make the promo kit</button>
+            <p class="soft small">This can take up to two minutes.</p>
+          </form>
+
+          <section class="card kit-result" aria-labelledby="result-heading">
+            <div class="card-head">
+              <h2 id="result-heading">2. The result</h2>
+              <p class="soft small" id="run-header" hidden><span id="duration">—</span></p>
+            </div>
+
+            <!-- The work in progress. The console sends one call and gets one answer, thus the
+                 elapsed time is the only number that it knows. It shows the usual time next to it,
+                 and no percentage. -->
+            <div id="progress" class="progress" hidden>
+              <span class="working-mark" aria-hidden="true"></span>
+              <span class="progress-label" id="progress-label" role="status"></span>
+              <span class="progress-elapsed num" id="progress-elapsed">0.0 seconds</span>
+              <span class="progress-note" id="progress-note"></span>
+            </div>
+
+            <div id="alert" class="notice bad" role="alert" hidden></div>
+
+            <p class="empty" id="no-result">
+              The four drafts show here after you make the promo kit.
+            </p>
+
+            <!-- One draft at a time. A draft that failed keeps its tab, and each tab shows the
+                 status of its draft: a mark for "Ready", the word "Failed" for a failure (FR-9). -->
+            <div class="tabs" role="tablist" aria-label="Drafts">
+              <button
+                type="button"
+                class="tab"
+                role="tab"
+                id="tab-social"
+                data-asset="social"
+                aria-controls="pane-social"
+                aria-selected="true"
+              >
+                <span class="tab-name">Social posts</span>
+                <span class="status" data-role="status"></span>
+              </button>
+              <button
+                type="button"
+                class="tab"
+                role="tab"
+                id="tab-poster"
+                data-asset="poster"
+                aria-controls="pane-poster"
+                aria-selected="false"
+                tabindex="-1"
+              >
+                <span class="tab-name">Poster</span>
+                <span class="status" data-role="status"></span>
+              </button>
+              <button
+                type="button"
+                class="tab"
+                role="tab"
+                id="tab-landing"
+                data-asset="landing"
+                aria-controls="pane-landing"
+                aria-selected="false"
+                tabindex="-1"
+              >
+                <span class="tab-name">Web page</span>
+                <span class="status" data-role="status"></span>
+              </button>
+              <button
+                type="button"
+                class="tab"
+                role="tab"
+                id="tab-email"
+                data-asset="email"
+                aria-controls="pane-email"
+                aria-selected="false"
+                tabindex="-1"
+              >
+                <span class="tab-name">Email</span>
+                <span class="status" data-role="status"></span>
+              </button>
+            </div>
+
+            <div class="panes">
+              <section
+                class="pane"
+                id="pane-social"
+                data-asset="social"
+                role="tabpanel"
+                aria-labelledby="tab-social"
+              >
+                <div class="notice" data-role="notice" hidden>
+                  <p class="notice-title" data-role="notice-title"></p>
+                  <p class="message" data-role="message"></p>
+                </div>
+                <div class="pane-body" data-role="body"></div>
+                <form class="again" data-role="regen">
+                  <div class="field">
+                    <label for="hint-social"
+                      >What must change? <span class="optional">(optional)</span></label
+                    >
+                    <input type="text" id="hint-social" data-role="hint" />
+                  </div>
+                  <button type="submit" class="btn" data-role="regen-button">
+                    Make the social posts again
+                  </button>
+                </form>
+              </section>
+
+              <section
+                class="pane"
+                id="pane-poster"
+                data-asset="poster"
+                role="tabpanel"
+                aria-labelledby="tab-poster"
+                hidden
+              >
+                <div class="notice" data-role="notice" hidden>
+                  <p class="notice-title" data-role="notice-title"></p>
+                  <p class="message" data-role="message"></p>
+                </div>
+                <div class="pane-body" data-role="body"></div>
+                <form class="again" data-role="regen">
+                  <div class="field">
+                    <label for="hint-poster"
+                      >What must change? <span class="optional">(optional)</span></label
+                    >
+                    <input type="text" id="hint-poster" data-role="hint" />
+                  </div>
+                  <button type="submit" class="btn" data-role="regen-button">
+                    Make the poster again
+                  </button>
+                </form>
+              </section>
+
+              <section
+                class="pane"
+                id="pane-landing"
+                data-asset="landing"
+                role="tabpanel"
+                aria-labelledby="tab-landing"
+                hidden
+              >
+                <div class="notice" data-role="notice" hidden>
+                  <p class="notice-title" data-role="notice-title"></p>
+                  <p class="message" data-role="message"></p>
+                </div>
+                <div class="pane-body" data-role="body"></div>
+                <form class="again" data-role="regen">
+                  <div class="field">
+                    <label for="hint-landing"
+                      >What must change? <span class="optional">(optional)</span></label
+                    >
+                    <input type="text" id="hint-landing" data-role="hint" />
+                  </div>
+                  <button type="submit" class="btn" data-role="regen-button">
+                    Make the web page again
+                  </button>
+                </form>
+              </section>
+
+              <section
+                class="pane"
+                id="pane-email"
+                data-asset="email"
+                role="tabpanel"
+                aria-labelledby="tab-email"
+                hidden
+              >
+                <div class="notice" data-role="notice" hidden>
+                  <p class="notice-title" data-role="notice-title"></p>
+                  <p class="message" data-role="message"></p>
+                </div>
+                <div class="pane-body" data-role="body"></div>
+                <form class="again" data-role="regen">
+                  <div class="field">
+                    <label for="hint-email"
+                      >What must change? <span class="optional">(optional)</span></label
+                    >
+                    <input type="text" id="hint-email" data-role="hint" />
+                  </div>
+                  <button type="submit" class="btn" data-role="regen-button">
+                    Make the email again
+                  </button>
+                </form>
+              </section>
+            </div>
+
+            <!-- The IDs are for a fault report. A tester does not have to read them, thus they
+                 are in a closed section at the end of the card. -->
+            <div class="card-head" id="result-foot" hidden>
+              <a class="btn quiet" id="compare-link" href="/compare">Compare two versions and vote</a>
+              <details class="tech" id="technical">
+                <summary>Technical details</summary>
+                <dl class="tech-list">
+                  <dt>Run</dt>
+                  <dd><code id="run-id">—</code></dd>
+                  <dt>Correlation ID</dt>
+                  <dd><code id="correlation-id">—</code></dd>
+                  <dt>Status code of the service</dt>
+                  <dd><code id="status-code">—</code></dd>
+                  <dt>Address of the service</dt>
+                  <dd><code id="base-url">—</code></dd>
+                </dl>
+              </details>
+            </div>
+          </section>
+
+          <section class="card kit-after" id="earlier-results" aria-labelledby="history-heading">
+            <h2 id="history-heading">Earlier results</h2>
+            <p class="empty small" id="history-empty">
+              There is no result yet. Each promo kit that you make shows here.
+            </p>
+            <ul class="history-list" id="history-list" hidden></ul>
+          </section>
         </div>
-
-        <div id="alert" class="alert" hidden></div>
-
-        <!-- One asset at a time, so the selected one gets the whole width. A failed asset still
-             keeps its slot: every tab carries its own status, so which one failed is readable
-             without opening it (FR-9). -->
-        <div class="tabs" role="tablist" aria-label="assets">
-          <button
-            type="button"
-            class="tab"
-            role="tab"
-            id="tab-social"
-            data-asset="social"
-            aria-controls="pane-social"
-            aria-selected="true"
-          >
-            <span class="tab-name">social</span>
-            <span class="status" data-role="status">—</span>
-          </button>
-          <button
-            type="button"
-            class="tab"
-            role="tab"
-            id="tab-poster"
-            data-asset="poster"
-            aria-controls="pane-poster"
-            aria-selected="false"
-          >
-            <span class="tab-name">poster</span>
-            <span class="status" data-role="status">—</span>
-          </button>
-          <button
-            type="button"
-            class="tab"
-            role="tab"
-            id="tab-landing"
-            data-asset="landing"
-            aria-controls="pane-landing"
-            aria-selected="false"
-          >
-            <span class="tab-name">landing</span>
-            <span class="status" data-role="status">—</span>
-          </button>
-          <button
-            type="button"
-            class="tab"
-            role="tab"
-            id="tab-email"
-            data-asset="email"
-            aria-controls="pane-email"
-            aria-selected="false"
-          >
-            <span class="tab-name">email</span>
-            <span class="status" data-role="status">—</span>
-          </button>
-        </div>
-
-        <div class="panes">
-          <section
-            class="pane"
-            id="pane-social"
-            data-asset="social"
-            role="tabpanel"
-            aria-labelledby="tab-social"
-          >
-            <p class="message" data-role="message" hidden></p>
-            <div class="pane-body" data-role="body"></div>
-            <form class="regen" data-role="regen">
-              <input
-                type="text"
-                data-role="hint"
-                aria-label="social steering hint"
-                placeholder="steering hint"
-              />
-              <button type="submit" data-role="regen-button">regenerate</button>
-            </form>
-          </section>
-
-          <section
-            class="pane"
-            id="pane-poster"
-            data-asset="poster"
-            role="tabpanel"
-            aria-labelledby="tab-poster"
-            hidden
-          >
-            <p class="message" data-role="message" hidden></p>
-            <div class="pane-body" data-role="body"></div>
-            <form class="regen" data-role="regen">
-              <input
-                type="text"
-                data-role="hint"
-                aria-label="poster steering hint"
-                placeholder="steering hint"
-              />
-              <button type="submit" data-role="regen-button">regenerate</button>
-            </form>
-          </section>
-
-          <section
-            class="pane"
-            id="pane-landing"
-            data-asset="landing"
-            role="tabpanel"
-            aria-labelledby="tab-landing"
-            hidden
-          >
-            <p class="message" data-role="message" hidden></p>
-            <div class="pane-body" data-role="body"></div>
-            <form class="regen" data-role="regen">
-              <input
-                type="text"
-                data-role="hint"
-                aria-label="landing steering hint"
-                placeholder="steering hint"
-              />
-              <button type="submit" data-role="regen-button">regenerate</button>
-            </form>
-          </section>
-
-          <section
-            class="pane"
-            id="pane-email"
-            data-asset="email"
-            role="tabpanel"
-            aria-labelledby="tab-email"
-            hidden
-          >
-            <p class="message" data-role="message" hidden></p>
-            <div class="pane-body" data-role="body"></div>
-            <form class="regen" data-role="regen">
-              <input
-                type="text"
-                data-role="hint"
-                aria-label="email steering hint"
-                placeholder="steering hint"
-              />
-              <button type="submit" data-role="regen-button">regenerate</button>
-            </form>
-          </section>
-        </div>
-      </section>
-    </div>
+      </div>
+    </main>
   </body>
 </html>

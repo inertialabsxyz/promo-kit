@@ -238,9 +238,13 @@ def test_every_asset_reports_its_own_status_on_its_tab(page: Page, console: str)
     # that stays on screen — otherwise a fail-soft error (FR-9) is invisible until it is opened.
     _generate(page, console)
 
+    # `data-status` keeps the value of the API. What a person reads is the mark with the name
+    # "Ready" — a screen reader says the word, so the colour is not the only sign.
     for asset in ("social", "poster", "landing", "email"):
         expect(page.locator(f"#tab-{asset}")).to_be_visible()
-        expect(page.locator(f"#tab-{asset} [data-role='status']")).to_have_text("ok")
+        status = page.locator(f"#tab-{asset} [data-role='status']")
+        expect(status).to_have_attribute("data-status", "ok")
+        expect(status).to_have_attribute("aria-label", "Ready")
 
 
 @requires_chromium
@@ -269,7 +273,28 @@ def test_run_header_shows_the_correlation_id_and_timings(page: Page, console: st
     expect(page.locator("#run-id")).to_have_text("r-0001")
     expect(page.locator("#correlation-id")).to_have_text("console-r-0001")
     expect(page.locator("#status-code")).to_have_text("200")
-    expect(page.locator("#duration")).to_have_text("0.25s")
+    expect(page.locator("#duration")).to_have_text("Made in 0.3 seconds")
+
+
+@requires_chromium
+def test_the_run_id_and_the_correlation_id_are_in_closed_technical_details(
+    page: Page, console: str
+) -> None:
+    # Issue 38: the IDs are for a fault report, not for the tester. They are not removed: a
+    # builder opens "Technical details" at the end of the result and reads them there.
+    _generate(page, console)
+
+    details = page.locator("#technical")
+    expect(details.locator("summary")).to_have_text("Technical details")
+    assert details.get_attribute("open") is None
+    for hidden in ("#run-id", "#correlation-id", "#status-code", "#base-url"):
+        expect(page.locator(hidden)).to_be_hidden()
+
+    details.locator("summary").click()
+
+    expect(page.locator("#run-id")).to_be_visible()
+    expect(page.locator("#correlation-id")).to_be_visible()
+    expect(page.locator("#base-url")).to_have_text("http://127.0.0.1:8000")
 
 
 @requires_chromium
@@ -279,7 +304,17 @@ def test_social_variants_are_grouped_and_ordered_announce_mid_lastcall(
     _generate(page, console)
 
     order = page.locator("#pane-social [data-platform='instagram'] .variant-name")
-    assert order.all_text_contents() == ["announce", "mid", "lastcall"]
+    assert order.all_text_contents() == ["Announcement", "Reminder", "Last call"]
+    # The names of the API stay on the elements, for the code and for the tests.
+    variants = page.locator("#pane-social [data-platform='instagram'] .variant")
+    assert [v.get_attribute("data-variant") for v in variants.all()] == [
+        "announce",
+        "mid",
+        "lastcall",
+    ]
+    expect(page.locator("#pane-social [data-platform='instagram'] .platform-name")).to_have_text(
+        "Instagram"
+    )
 
 
 @requires_chromium
@@ -290,16 +325,47 @@ def test_each_caption_is_counted_against_its_own_platform_limit(page: Page, cons
         "#pane-social .variant[data-platform='instagram'][data-variant='announce'] "
         "[data-count='chars']"
     )
-    expect(instagram).to_have_text(f"{len(INSTAGRAM_ANNOUNCE)}/2200 chars")
+    expect(instagram).to_have_text(f"{len(INSTAGRAM_ANNOUNCE)} of 2,200 characters")
     assert instagram.get_attribute("data-over") is None
 
     # 281 against X's 280: the over-limit marking is what an EV-2 breach looks like on the page.
     over = page.locator(
         "#pane-social .variant[data-platform='x'][data-variant='announce'] [data-count='chars']"
     )
-    expect(over).to_have_text("281/280 chars")
+    expect(over).to_have_text("281 of 280 characters. Too long.")
     assert over.get_attribute("data-over") == "true"
     assert "over" in (over.get_attribute("class") or "")
+
+
+@requires_chromium
+@pytest.mark.parametrize(
+    ("length", "text", "too_long"),
+    [
+        (279, "279 of 280 characters", False),
+        (280, "280 of 280 characters", False),
+        (281, "281 of 280 characters. Too long.", True),
+    ],
+)
+def test_the_character_count_shows_the_limit_and_says_too_long_only_over_it(
+    page: Page, console: str, fake: FakeClient, length: int, text: str, too_long: bool
+) -> None:
+    # Issue 38: the count shows the limit, and it says "Too long" in words when the post is over
+    # the limit. A post that is exactly at the limit is permitted (EV-2), thus it is not marked.
+    kit = deepcopy(KIT)
+    kit["assets"]["social"]["variants"] = [
+        {"variant": "announce", "platform": "x", "text": "x" * length}
+    ]
+    fake.kit = kit
+
+    _generate(page, console)
+
+    count = page.locator("#pane-social .variant[data-platform='x'] [data-count='chars']")
+    expect(count).to_have_text(text)
+    assert (count.get_attribute("data-over") == "true") is too_long
+    classes = (count.get_attribute("class") or "").split()
+    # The colour comes with the words: the danger label over the limit, the success label if not.
+    assert ("bad" in classes) is too_long
+    assert ("ok" in classes) is not too_long
 
 
 @requires_chromium
@@ -312,9 +378,14 @@ def test_poster_pane_shows_the_png_and_the_size_it_rendered_at(page: Page, conso
     assert source.startswith("data:image/png;base64,")
 
     expect(page.locator("#pane-poster [data-role='dimensions']")).to_have_text(
-        f"{POSTER_WIDTH}×{POSTER_HEIGHT}px"
+        f"{POSTER_WIDTH} × {POSTER_HEIGHT} pixels"
     )
-    expect(page.locator("#pane-poster .template")).to_have_text("template default")
+    # The ID of the template is for a builder, thus it is in the closed "Technical details" of
+    # the pane, after the image.
+    expect(page.locator("#pane-poster .template")).to_be_hidden()
+    page.click("#pane-poster details.tech summary")
+    expect(page.locator("#pane-poster .template")).to_be_visible()
+    expect(page.locator("#pane-poster .template")).to_have_text("Template: default")
 
 
 @requires_chromium
@@ -328,10 +399,19 @@ def test_a_failed_asset_is_opened_and_shows_why(page: Page, console: str, fake: 
 
     expect(page.locator("#pane-poster")).to_be_visible()
     expect(page.locator("#tab-poster")).to_have_class("tab failed")
-    expect(page.locator("#tab-poster [data-role='status']")).to_have_text("error")
+    # Issue 38: the tab says "Failed" in words. The colour is not the only sign.
+    expect(page.locator("#tab-poster [data-role='status']")).to_have_text("Failed")
+    expect(page.locator("#tab-poster [data-role='status']")).to_have_attribute(
+        "data-status", "error"
+    )
+    expect(page.locator("#pane-poster [data-role='notice-title']")).to_contain_text(
+        "The poster was not made."
+    )
     expect(page.locator("#pane-poster [data-role='message']")).to_have_text(POSTER_FAILURE)
     for asset in ("social", "landing", "email"):
-        expect(page.locator(f"#tab-{asset} [data-role='status']")).to_have_text("ok")
+        expect(page.locator(f"#tab-{asset} [data-role='status']")).to_have_attribute(
+            "data-status", "ok"
+        )
 
 
 @requires_chromium
@@ -434,6 +514,9 @@ def test_the_raw_source_toggle_shows_the_markup_as_text(page: Page, console: str
 def test_landing_json_ld_is_pretty_printed(page: Page, console: str) -> None:
     _generate(page, console)
     _open(page, "landing")
+    # Raw JSON is for a builder, thus it is in the closed "Technical details" of the pane.
+    expect(page.locator("#pane-landing .json-ld")).to_be_hidden()
+    page.click("#pane-landing details.tech summary")
 
     printed = page.locator("#pane-landing .json-ld").inner_text()
     assert '"@type": "Event"' in printed
@@ -454,8 +537,11 @@ def test_a_validation_error_is_shown_with_its_details(
 
     alert = page.locator("#alert")
     expect(alert).to_be_visible()
-    expect(alert).to_contain_text("400 validation_error")
-    expect(alert).to_contain_text("body.event.title — Field required")
+    # The tester reads the label of the field as the form shows it. The status code and the
+    # location in the request are in "Technical details" of the message.
+    expect(alert).to_contain_text("Event name: Field required")
+    expect(alert.locator("details.tech")).to_contain_text("400 validation_error")
+    expect(alert.locator("details.tech")).to_contain_text('"title"')
     expect(page.locator("#status-code")).to_have_text("400")
     # A call that lands badly still lands: the band must not be left running over a dead run.
     expect(page.locator("#progress")).to_be_hidden()
@@ -482,8 +568,8 @@ def test_the_in_flight_band_times_the_call_and_clears_when_it_lands(
     page.click("#run")
 
     expect(page.locator("#progress")).to_be_visible()
-    expect(page.locator("#progress-label")).to_have_text("generating the kit")
-    expect(page.locator("#progress-note")).to_contain_text("21s typical")
+    expect(page.locator("#progress-label")).to_have_text("The drafts are being made.")
+    expect(page.locator("#progress-note")).to_contain_text("usually takes about 21 seconds")
     # A second run cannot be stacked on the first — the panes can only show one.
     expect(page.locator("#run")).to_be_disabled()
     expect(page.locator("#pane-social [data-role='regen-button']")).to_be_disabled()
@@ -507,8 +593,10 @@ def test_the_band_names_the_asset_being_regenerated(
 
     page.click("#pane-social [data-role='regen-button']")
 
-    expect(page.locator("#progress-label")).to_have_text("regenerating social")
-    expect(page.locator("#progress-fill")).to_be_visible()
+    expect(page.locator("#progress-label")).to_have_text("The social posts are being made again.")
+    # The band shows the elapsed time. It has no bar: the console does not know a percentage.
+    expect(page.locator("#progress-elapsed")).to_be_visible()
+    expect(page.locator("#progress [role='progressbar']")).to_have_count(0)
 
 
 @requires_chromium
@@ -539,7 +627,7 @@ def test_a_run_past_the_service_budget_says_it_should_already_have_failed_soft(
     page.click("#run")
 
     expect(page.locator("#progress")).to_have_attribute("data-state", "overdue")
-    expect(page.locator("#progress-note")).to_contain_text("0.3s per-asset budget")
+    expect(page.locator("#progress-note")).to_contain_text("stops a draft after 0.3 seconds")
 
 
 @requires_chromium
@@ -553,7 +641,7 @@ def test_the_band_clears_when_the_call_fails_outright(
     page.goto(console)
     page.click("#run")
 
-    expect(page.locator("#alert")).to_contain_text("could not reach the promo-kit service")
+    expect(page.locator("#alert")).to_contain_text("could not reach the service")
     expect(page.locator("#progress")).to_be_hidden()
     expect(page.locator("#run")).to_be_enabled()
     expect(page.locator("#pane-social [data-role='regen-button']")).to_be_enabled()
@@ -615,5 +703,274 @@ def test_reloading_a_steering_run_opens_the_asset_it_re_rolled(page: Page, conso
 def test_the_page_never_assigns_markup_into_the_document() -> None:
     # The security rule from the shared conventions, in enforceable form: every value from the API
     # is rendered via textContent or a sandboxed iframe.
-    for path in sorted(STATIC_DIR.iterdir()):
+    # Every page and script, also in a subdirectory. The font is binary and has no script.
+    sources = [p for p in sorted(STATIC_DIR.rglob("*")) if p.suffix in {".html", ".js", ".css"}]
+    assert {"index.html", "compare.html", "login.html", "app.js", "compare.js", "login.js"} <= {
+        p.name for p in sources
+    }
+    for path in sources:
         assert "innerHTML" not in path.read_text(encoding="utf-8"), f"{path.name} assigns markup"
+
+
+# --- the Harbour design: words for people, the shell, the theme (issue 38) ----------------------
+
+# The label that a person reads, for each field. The key is the `id` of the control, which is
+# the name of the field in the API of the service.
+FIELD_LABELS = {
+    "preset": "Start from an example",
+    "title": "Event name",
+    "description": "Description",
+    "eventDate": "Date and time (optional)",
+    "venue": "Venue (optional)",
+    "price": "Price (optional)",
+    "category": "Category (optional)",
+    "imageUrl": "Image (optional)",
+    "brandVoiceExamples": "Examples of your style (optional)",
+}
+
+REGENERATE_BUTTONS = {
+    "social": "Make the social posts again",
+    "poster": "Make the poster again",
+    "landing": "Make the web page again",
+    "email": "Make the email again",
+}
+
+
+@requires_chromium
+def test_each_field_has_a_label_in_words_for_people_above_it(page: Page, console: str) -> None:
+    page.goto(console)
+
+    for field, label in FIELD_LABELS.items():
+        expect(page.locator(f"label[for='{field}']")).to_have_text(label)
+        # The label is above the control, and the control has no placeholder in its place.
+        above = page.evaluate(
+            """(id) => document.querySelector(`label[for='${id}']`).getBoundingClientRect().bottom
+                 <= document.getElementById(id).getBoundingClientRect().top""",
+            field,
+        )
+        assert above, field
+        assert page.locator(f"#{field}").get_attribute("placeholder") is None, field
+
+    expect(page.locator("#event-form legend")).to_have_text("Write posts for")
+    assert page.locator("#event-form .checks label").all_inner_texts() == ["Instagram", "X"]
+    expect(page.locator("#run")).to_have_text("Make the promo kit")
+
+    # No label is the name of an API field.
+    labels = " ".join(page.locator("#event-form label, #event-form legend").all_inner_texts())
+    for api_name in ("imageUrl", "eventDate", "brandVoiceExamples", "platforms", "preset"):
+        assert api_name not in labels
+
+
+@requires_chromium
+def test_the_form_and_the_result_have_a_number_and_a_heading(page: Page, console: str) -> None:
+    page.goto(console)
+
+    expect(page.locator("h1")).to_have_text("Make a promo kit")
+    expect(page.locator("#event-form h2")).to_have_text("1. The event")
+    expect(page.locator("#result-heading")).to_have_text("2. The result")
+    assert page.locator("[role='tab'] .tab-name").all_inner_texts() == [
+        "Social posts",
+        "Poster",
+        "Web page",
+        "Email",
+    ]
+
+
+@requires_chromium
+def test_the_request_still_uses_the_field_names_of_the_api(
+    page: Page, console: str, fake: FakeClient
+) -> None:
+    # Only the labels changed. What the console sends to the service is the wire shape, with the
+    # names that `POST /promokit` and `POST /promokit/regenerate` accept.
+    page.goto(console)
+    page.select_option("#preset", "jazz-night-full")
+    page.fill("#brandVoiceExamples", "Doors at seven.\nBring a friend.")
+    page.uncheck("input[name='platform'][value='x']")
+    page.click("#run")
+    page.wait_for_selector("#run-header:not([hidden])")
+    _open(page, "email")
+    page.fill("#pane-email [data-role='hint']", "shorter")
+    page.click("#pane-email [data-role='regen-button']")
+    expect(page.locator("#correlation-id")).to_have_text("console-r-0002")
+
+    (_, kit_payload, _), (_, regen_payload, _) = fake.calls
+    assert set(kit_payload) == {"event", "options"}
+    assert set(kit_payload["event"]) == {
+        "title",
+        "description",
+        "imageUrl",
+        "category",
+        "eventDate",
+        "venue",
+        "price",
+    }
+    assert kit_payload["event"]["eventDate"] == "2026-08-01T19:00:00+01:00"
+    assert kit_payload["options"] == {
+        "platforms": ["instagram"],
+        "brandVoiceExamples": ["Doors at seven.", "Bring a friend."],
+    }
+    assert set(regen_payload) == {"asset", "event", "options"}
+    assert regen_payload["asset"] == "email"
+    assert regen_payload["options"]["tweakHint"] == "shorter"
+
+
+@requires_chromium
+def test_the_steering_hint_and_regenerate_have_words_for_people(page: Page, console: str) -> None:
+    _generate(page, console)
+
+    for asset, words in REGENERATE_BUTTONS.items():
+        _open(page, asset)
+        expect(page.locator(f"label[for='hint-{asset}']")).to_have_text(
+            "What must change? (optional)"
+        )
+        expect(page.locator(f"label[for='hint-{asset}']")).to_be_visible()
+        expect(page.locator(f"#pane-{asset} [data-role='regen-button']")).to_have_text(words)
+        assert page.locator(f"#hint-{asset}").get_attribute("placeholder") is None
+
+    visible = page.locator("main").inner_text().lower()
+    assert "steering hint" not in visible
+    assert "regenerate" not in visible
+
+
+@requires_chromium
+def test_the_arrow_keys_move_between_the_tabs(page: Page, console: str) -> None:
+    # Guidelines, "Accessibility": tabs keep the focus in the correct place. One tab is a stop of
+    # the Tab key, and the arrow keys move to the others.
+    _generate(page, console)
+
+    page.focus("#tab-social")
+    page.keyboard.press("ArrowRight")
+
+    expect(page.locator("#tab-poster")).to_be_focused()
+    expect(page.locator("#tab-poster")).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#pane-poster")).to_be_visible()
+    expect(page.locator("#tab-social")).to_have_attribute("tabindex", "-1")
+
+    page.keyboard.press("End")
+    expect(page.locator("#tab-email")).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("#tab-social")).to_be_focused()
+    expect(page.locator("#pane-social")).to_be_visible()
+
+
+@requires_chromium
+def test_the_shell_shows_the_name_the_navigation_and_the_tester(page: Page, console: str) -> None:
+    page.goto(console)
+
+    expect(page.locator("header.nav .brand-name")).to_have_text("Promo-kit")
+    links = page.locator("header.nav nav a")
+    assert links.all_inner_texts() == ["Make a promo kit", "Compare and vote", "Earlier results"]
+    expect(links.nth(0)).to_have_attribute("aria-current", "page")
+    expect(page.locator("#tester")).to_contain_text("Tester")
+    expect(page.locator("#who")).not_to_have_text("…")
+    # On your own computer there is no login, thus there is nothing to sign out of.
+    expect(page.locator("#session")).to_be_hidden()
+
+
+@requires_chromium
+def test_an_earlier_result_says_what_it_is_in_words(page: Page, console: str) -> None:
+    _generate(page, console)
+    page.click("#pane-social [data-role='regen-button']")
+    expect(page.locator("#correlation-id")).to_have_text("console-r-0002")
+
+    rows = page.locator("#history-list .history-button")
+    expect(rows.nth(0)).to_contain_text("Social posts made again")
+    expect(rows.nth(0)).to_contain_text("Today, ")
+    expect(rows.nth(1)).to_contain_text("Promo kit")
+    expect(page.locator("#history-empty")).to_be_hidden()
+
+
+@requires_chromium
+@pytest.mark.parametrize(
+    ("scheme", "background", "text"),
+    [
+        ("light", "rgb(243, 246, 245)", "rgb(20, 35, 31)"),
+        ("dark", "rgb(13, 21, 20)", "rgb(228, 238, 236)"),
+    ],
+)
+def test_the_theme_follows_the_device_and_uses_the_harbour_tokens(
+    page: Page, console: str, scheme: str, background: str, text: str
+) -> None:
+    # No switch and nothing stored: the only input is `prefers-color-scheme`. The colours are
+    # `--bg` and `--text` of the token file, in the theme that the device asks for.
+    page.emulate_media(color_scheme=scheme)  # type: ignore[arg-type]
+    page.goto(console)
+
+    styles = page.evaluate(
+        """() => {
+            const root = getComputedStyle(document.documentElement);
+            return [root.backgroundColor, root.color, root.fontFamily, root.fontSize];
+        }"""
+    )
+    assert styles[0] == background
+    assert styles[1] == text
+    assert styles[2].startswith("Inter")
+    assert styles[3] == "16px"
+    expect(page.locator("button, a, select, input").filter(has_text="theme")).to_have_count(0)
+
+
+@requires_chromium
+def test_inter_loads_from_the_console_and_from_no_other_host(page: Page, console: str) -> None:
+    requested: list[str] = []
+    page.on("request", lambda request: requested.append(request.url))
+
+    page.goto(console)
+    page.wait_for_function("document.fonts.status === 'loaded'")
+
+    assert page.evaluate("document.fonts.check('16px Inter')")
+    assert f"{console}/static/harbour/fonts/inter-latin-wght-normal.woff2" in requested
+    assert all(url.startswith(console) for url in requested), requested
+
+
+@requires_chromium
+def test_generated_content_is_not_themed(page: Page, console: str) -> None:
+    # An email and a web page show as the recipient sees them: on white, also in the dark theme.
+    page.emulate_media(color_scheme="dark")
+    _generate(page, console)
+    _open(page, "email")
+
+    frame = page.locator("#pane-email iframe.rendered-html")
+    assert frame.evaluate("(node) => getComputedStyle(node).backgroundColor") == (
+        "rgb(255, 255, 255)"
+    )
+    assert frame.evaluate("(node) => getComputedStyle(node).colorScheme") == "light"
+
+
+@requires_chromium
+def test_the_empty_console_fits_a_320_px_screen_and_shows_the_result_after_the_event(
+    page: Page, console: str
+) -> None:
+    page.set_viewport_size({"width": 320, "height": 800})
+    page.goto(console)
+    expect(page.locator("#who")).not_to_have_text("…")
+
+    assert not page.evaluate(
+        "document.documentElement.scrollWidth > document.documentElement.clientWidth"
+    ), "the empty console is wider than a 320 px screen"
+    # One column: the event, then the result, then the earlier results.
+    tops = [
+        page.locator(selector).bounding_box()
+        for selector in ("#event-form", "#result-heading", "#earlier-results")
+    ]
+    assert all(box is not None for box in tops)
+    ys = [box["y"] for box in tops if box is not None]
+    assert ys == sorted(ys)
+
+
+@requires_chromium
+def test_a_control_is_44_px_high_and_the_focus_ring_is_3_px(page: Page, console: str) -> None:
+    page.goto(console)
+
+    for selector in ("#run", "#title", "#preset", "#pane-social [data-role='regen-button']"):
+        box = page.locator(selector).bounding_box()
+        assert box is not None and box["height"] >= 44, selector
+
+    page.focus("#title")
+    page.keyboard.press("Tab")  # the keyboard, so that `:focus-visible` applies
+    outline = page.evaluate(
+        """() => {
+            const style = getComputedStyle(document.activeElement);
+            return [style.outlineStyle, style.outlineWidth, style.outlineColor];
+        }"""
+    )
+    assert outline == ["solid", "3px", "rgb(15, 118, 110)"]
