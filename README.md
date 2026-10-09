@@ -210,7 +210,7 @@ The limits are configuration. For the defaults, see [Configuration](#configurati
 |---|---|
 | `event.title` | `PROMOKIT_MAX_TITLE_CHARS` |
 | `event.description` | `PROMOKIT_MAX_DESCRIPTION_CHARS` |
-| `event.imageUrl` · `category` · `eventDate` · `venue` · `price` | `PROMOKIT_MAX_SHORT_FIELD_CHARS` for each field |
+| `event.imageUrl` · `category` · `eventDate` · `venue` · `price` · `ticketUrl` | `PROMOKIT_MAX_SHORT_FIELD_CHARS` for each field |
 | `options.tweakHint` | `PROMOKIT_MAX_HINT_CHARS` |
 | `options.platforms` | Only `instagram` and `x`. A maximum of `PROMOKIT_MAX_PLATFORMS` entries. |
 | `options.brandVoiceExamples` | A maximum of `PROMOKIT_MAX_BRAND_VOICE_EXAMPLES` entries. Each entry has a maximum of `PROMOKIT_MAX_BRAND_VOICE_CHARS`. |
@@ -256,7 +256,7 @@ FR-10).
 |---|---|---|
 | `PROMOKIT_MAX_TITLE_CHARS` | `300` | Cap on `event.title` |
 | `PROMOKIT_MAX_DESCRIPTION_CHARS` | `5000` | Cap on `event.description` |
-| `PROMOKIT_MAX_SHORT_FIELD_CHARS` | `512` | Cap on each of `imageUrl`, `category`, `eventDate`, `venue`, `price` |
+| `PROMOKIT_MAX_SHORT_FIELD_CHARS` | `512` | Cap on each of `imageUrl`, `category`, `eventDate`, `venue`, `price`, `ticketUrl` |
 | `PROMOKIT_MAX_HINT_CHARS` | `500` | Cap on the steering `tweakHint` of `regenerate` |
 | `PROMOKIT_MAX_PLATFORMS` | `2` | Maximum number of entries in `options.platforms`. Each entry is one LLM call. |
 | `PROMOKIT_MAX_BRAND_VOICE_EXAMPLES` | `10` | Maximum number of brand-voice entries. Each URL is one outbound fetch. |

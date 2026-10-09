@@ -34,6 +34,18 @@ def test_event_optional_fields_default_to_none() -> None:
     assert event.eventDate is None
     assert event.venue is None
     assert event.price is None
+    assert event.ticketUrl is None
+
+
+def test_event_accepts_ticket_url_unchanged() -> None:
+    url = "https://tickets.example.org/e/42?ref=a&b=c"
+    assert EventIn(title="T", description="D", ticketUrl=url).ticketUrl == url
+
+
+def test_event_still_accepts_unknown_fields() -> None:
+    # promo-tor may send a field before promo-kit knows it; the request must stay valid.
+    event = EventIn(title="T", description="D", futureField="x")  # type: ignore[call-arg]
+    assert event.title == "T"
 
 
 def test_options_defaults_to_instagram_and_x() -> None:
@@ -75,7 +87,7 @@ def test_asset_status_is_constrained() -> None:
 # Every free-text field is capped so a megabyte of caller-supplied text cannot reach the prompt
 # at the service's cost. Each case asserts the cap accepts its exact length and rejects one more.
 
-SHORT_FIELDS = ("imageUrl", "category", "eventDate", "venue", "price")
+SHORT_FIELDS = ("imageUrl", "category", "eventDate", "venue", "price", "ticketUrl")
 
 
 def _event(**overrides: Any) -> dict[str, Any]:

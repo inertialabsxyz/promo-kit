@@ -50,6 +50,25 @@ def test_jsonld_includes_image_and_offers_only_from_present_fields() -> None:
     assert ld["description"] == "A grand evening."
 
 
+def test_jsonld_offers_carries_the_ticket_address_unchanged() -> None:
+    url = "https://tickets.example.org/e/42?ref=a&b=c#buy"
+    ld = build_event_jsonld(title="Gala", price="£15", ticket_url=url)
+    assert ld["offers"] == {"@type": "Offer", "price": "£15", "url": url}
+
+
+def test_jsonld_offers_has_only_the_url_when_there_is_no_price() -> None:
+    # No price was given, so none is invented (EV-8): the offer carries the address alone.
+    ld = build_event_jsonld(title="Gala", ticket_url="https://tickets.example.org/e/42")
+    assert ld["offers"] == {"@type": "Offer", "url": "https://tickets.example.org/e/42"}
+
+
+@pytest.mark.parametrize("ticket_url", [None, "", "   "])
+def test_jsonld_offers_has_no_url_without_a_ticket_address(ticket_url: str | None) -> None:
+    ld = build_event_jsonld(title="Gala", price="£15", ticket_url=ticket_url)
+    assert ld["offers"] == {"@type": "Offer", "price": "£15"}
+    assert "offers" not in build_event_jsonld(title="Gala", ticket_url=ticket_url)
+
+
 def test_jsonld_never_invents_missing_facts() -> None:
     # Empty/whitespace optional fields must not create empty properties.
     ld = build_event_jsonld(title="Yoga", start="", venue="   ", price="")
@@ -131,6 +150,30 @@ async def test_generate_base_path_returns_full_asset_without_provider() -> None:
     assert asset.jsonLd["startDate"] == "2026-08-01T19:00:00+01:00"
     assert asset.jsonLd["location"]["name"] == "The Old Mill"
     assert asset.jsonLd["offers"]["price"] == "£15"
+
+
+@pytest.mark.asyncio
+async def test_generate_puts_ticket_url_in_offers_and_changes_nothing_else() -> None:
+    base = {
+        "title": "Jazz Night at the Old Mill",
+        "description": "An intimate evening of live jazz.",
+        "category": "Music",
+        "eventDate": "2026-08-01T19:00:00+01:00",
+        "venue": "The Old Mill",
+        "price": "£15",
+    }
+    url = "https://tickets.example.org/jazz-night"
+    without = await LandingGenerator().generate(EventIn(**base), Options())
+    with_url = await LandingGenerator().generate(EventIn(**base, ticketUrl=url), Options())
+
+    assert without.jsonLd is not None and with_url.jsonLd is not None
+    assert "url" not in without.jsonLd["offers"]
+    assert with_url.jsonLd["offers"] == {"@type": "Offer", "price": "£15", "url": url}
+
+    # The address touches `offers.url` only: every other field equals the no-address output.
+    expected = without.model_dump()
+    expected["jsonLd"]["offers"]["url"] = url
+    assert with_url.model_dump() == expected
 
 
 @pytest.mark.asyncio

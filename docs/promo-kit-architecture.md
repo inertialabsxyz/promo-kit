@@ -109,7 +109,8 @@ Request:
     "category": "string (optional)",
     "eventDate": "ISO 8601 (optional)",
     "venue": "string (optional)",
-    "price": "string (optional)"
+    "price": "string (optional)",
+    "ticketUrl": "string (optional)"
   },
   "options": {
     "platforms": ["instagram", "x"],
@@ -195,6 +196,7 @@ The generator returns three variants for the promotion cadence: announce → mid
 
 - The meta title and the meta description come from the title, the category, and the date.
 - The `Event` JSON-LD (name, startDate, location, image, offers) comes from the available fields.
+  `offers` has the `price` and, as `url`, the `ticketUrl`. It has only the fields that the event has.
 - The body copy comes from the description. As an option, the LLM polishes it.
 
 The output is content, not a hosted page. The host renders it.
