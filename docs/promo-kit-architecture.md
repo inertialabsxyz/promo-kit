@@ -195,6 +195,7 @@ The generator returns three variants for the promotion cadence: announce → mid
 **Landing.** The assembly is deterministic:
 
 - The meta title and the meta description come from the title, the category, and the date.
+  A generic category (`event`, `other`) is not a specific category. The two fields ignore it.
 - The `Event` JSON-LD (name, startDate, location, image, offers) comes from the available fields.
   `offers` has the `price` and, as `url`, the `ticketUrl`. It has only the fields that the event has.
 - The body copy comes from the description. As an option, the LLM polishes it.

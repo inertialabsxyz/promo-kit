@@ -27,6 +27,10 @@ _META_TITLE_MAX = 60
 _META_DESCRIPTION_MAX = 160
 _PARA_SPLIT_RE = re.compile(r"\n+")
 
+# Categories that say nothing more than "this is an event". The meta title and the meta description
+# treat them as no category, so the host's catch-all values do not give "event event" or "| other".
+_GENERIC_CATEGORIES = frozenset({"event", "other"})
+
 _POLISH_SYSTEM = (
     "You are an editor polishing SEO landing-page body copy for a local community event. "
     "Rewrite the supplied description as clean, engaging prose. Do not add, remove, or alter any "
@@ -57,10 +61,20 @@ def _truncate(text: str, max_len: int) -> str:
     return f"{cut}…"
 
 
+def _specific_category(category: str | None) -> str | None:
+    """The stripped category, or ``None`` when it is absent, blank, or a generic word."""
+    if not category or not category.strip():
+        return None
+    category = category.strip()
+    return None if category.casefold() in _GENERIC_CATEGORIES else category
+
+
 def build_meta_title(title: str, category: str | None = None) -> str:
-    """SEO meta title: the event title, optionally suffixed with its category, length-bounded."""
+    """SEO meta title: the event title, optionally suffixed with its category, length-bounded.
+    A generic category ("event", "other") adds nothing, so the title stands alone."""
     base = title.strip()
-    candidate = f"{base} | {category.strip()}" if category and category.strip() else base
+    category = _specific_category(category)
+    candidate = f"{base} | {category}" if category else base
     return _truncate(candidate, _META_TITLE_MAX)
 
 
@@ -68,9 +82,10 @@ def build_meta_description(
     title: str, category: str | None = None, event_date: str | None = None
 ) -> str:
     """SEO meta description built from the title, category, and date (FR-4). Body copy carries the
-    description; this is the search-snippet line."""
+    description; this is the search-snippet line. A generic category ("event", "other") reads as
+    no category, so the line never says "event event"."""
     human = _human_date(event_date)
-    category = category.strip() if category and category.strip() else None
+    category = _specific_category(category)
     if category and human:
         detail = f"{category} event on {human}"
     elif category:
