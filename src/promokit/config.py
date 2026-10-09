@@ -64,8 +64,9 @@ class Settings(BaseSettings):
     # changes — `tests/unit/test_schemas.py` proves it against the frozen set.
     max_title_chars: int = 300
     max_description_chars: int = 5000
-    # Short optional fields: category, eventDate, venue, price, imageUrl. Sized for a long URL,
-    # which is the only one of the five that legitimately runs past a couple of hundred characters.
+    # Short optional fields: category, eventDate, venue, price, imageUrl, ticketUrl. Sized for a
+    # long URL, the only kind of value here that legitimately runs past a couple of hundred
+    # characters.
     max_short_field_chars: int = 512
     max_hint_chars: int = 500  # regenerate's steering hint (FR-7)
     # Each URL entry is a separate outbound fetch, so the count is an amplification vector.

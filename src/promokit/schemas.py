@@ -69,6 +69,7 @@ class EventIn(BaseModel):
     eventDate: ShortField | None = None  # ISO 8601 string
     venue: ShortField | None = None
     price: ShortField | None = None
+    ticketUrl: ShortField | None = None  # where to buy a ticket; goes to JSON-LD `offers.url`
 
 
 class Options(BaseModel):

@@ -65,6 +65,28 @@ def test_landing_emits_valid_event_jsonld(record: dict[str, Any]) -> None:
         assert "offers" not in ld
 
 
+TICKET_URL = "https://tickets.example.org/e/42?ref=promo&lang=en"
+
+
+@pytest.mark.parametrize("record", GOLDEN, ids=GOLDEN_IDS)
+def test_landing_offers_url_is_the_ticket_address(record: dict[str, Any]) -> None:
+    """A ticket address reaches ``offers.url`` unchanged and changes nothing else (FR-4, EV-8).
+    The golden events have no ``ticketUrl``, so the base output is the output of today."""
+    event_data = record["event"]
+    base = _landing(event_data)
+    with_url = _landing({**event_data, "ticketUrl": TICKET_URL})
+
+    assert "url" not in (base.jsonLd.get("offers") or {})
+    assert with_url.jsonLd["offers"]["@type"] == "Offer"
+    assert with_url.jsonLd["offers"]["url"] == TICKET_URL
+    # No price is invented for an event that has only an address.
+    assert ("price" in with_url.jsonLd["offers"]) == bool(event_data.get("price"))
+
+    expected = base.model_dump()
+    expected["jsonLd"].setdefault("offers", {"@type": "Offer"})["url"] = TICKET_URL
+    assert with_url.model_dump() == expected
+
+
 @pytest.mark.parametrize("record", GOLDEN, ids=GOLDEN_IDS)
 def test_landing_meta_and_body_present(record: dict[str, Any]) -> None:
     asset = _landing(record["event"])

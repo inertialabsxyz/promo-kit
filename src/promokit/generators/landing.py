@@ -101,11 +101,14 @@ def build_event_jsonld(
     image: str | None = None,
     price: str | None = None,
     description: str | None = None,
+    ticket_url: str | None = None,
 ) -> dict[str, Any]:
     """Assemble a schema.org ``Event`` JSON-LD from the fields that are present (FR-4, EV-3).
 
     ``name`` is always set (the title is required). ``startDate`` and ``location`` appear only when
-    the event date / venue exist. Every value is the raw input — nothing is fabricated (EV-8).
+    the event date / venue exist. ``offers`` appears when the event has a price or a ticket
+    address, and carries only the one(s) supplied. Every value is the raw input — nothing is
+    fabricated (EV-8).
     """
     jsonld: dict[str, Any] = {
         "@context": "https://schema.org",
@@ -120,8 +123,13 @@ def build_event_jsonld(
         jsonld["image"] = image.strip()
     if description and description.strip():
         jsonld["description"] = description.strip()
+    offer: dict[str, Any] = {}
     if price and price.strip():
-        jsonld["offers"] = {"@type": "Offer", "price": price.strip()}
+        offer["price"] = price.strip()
+    if ticket_url and ticket_url.strip():
+        offer["url"] = ticket_url.strip()
+    if offer:
+        jsonld["offers"] = {"@type": "Offer", **offer}
     return jsonld
 
 
@@ -158,6 +166,7 @@ class LandingGenerator:
             image=event.imageUrl,
             price=event.price,
             description=event.description,
+            ticket_url=event.ticketUrl,
         )
 
         if _polish_enabled():
