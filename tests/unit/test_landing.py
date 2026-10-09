@@ -89,6 +89,56 @@ def test_meta_description_date_only() -> None:
     assert "Event on 21 June 2026" in result
 
 
+# --- generic categories (issue #37) -----------------------------------------------------------
+# The ticket system sends one of `event`, `workshop`, `other`. A generic word must not be repeated
+# ("event event") or shown as a suffix ("| other"); a specific category keeps the old text.
+
+
+@pytest.mark.parametrize("category", ["event", "Event", " EVENT ", "other", "Other"])
+def test_meta_description_does_not_repeat_a_generic_category(category: str) -> None:
+    result = build_meta_description("Xmas in Bullas", category, "2026-12-25")
+    assert result == "Xmas in Bullas — Event on 25 December 2026."
+
+
+@pytest.mark.parametrize("category", ["event", "other"])
+def test_meta_description_generic_category_without_date_is_just_the_title(category: str) -> None:
+    assert build_meta_description("Xmas in Bullas", category) == "Xmas in Bullas."
+
+
+@pytest.mark.parametrize(
+    ("category", "expected"),
+    [
+        ("workshop", "Xmas in Bullas — workshop event on 25 December 2026."),
+        ("Concert", "Xmas in Bullas — Concert event on 25 December 2026."),
+    ],
+)
+def test_meta_description_keeps_a_specific_category(category: str, expected: str) -> None:
+    assert build_meta_description("Xmas in Bullas", category, "2026-12-25") == expected
+
+
+@pytest.mark.parametrize("category", ["event", "Event", "other"])
+def test_meta_title_omits_a_generic_category(category: str) -> None:
+    assert build_meta_title("Xmas in Bullas", category) == "Xmas in Bullas"
+
+
+@pytest.mark.parametrize("category", ["workshop", "Concert"])
+def test_meta_title_keeps_a_specific_category(category: str) -> None:
+    assert build_meta_title("Xmas in Bullas", category) == f"Xmas in Bullas | {category}"
+
+
+@pytest.mark.asyncio
+async def test_generate_with_generic_category_reads_correctly() -> None:
+    event = EventIn(
+        title="Xmas in Bullas",
+        description="A day of music and food.",
+        category="event",
+        eventDate="2026-12-25",
+    )
+    asset = await LandingGenerator().generate(event, Options())
+    assert asset.metaTitle == "Xmas in Bullas"
+    assert asset.metaDescription == "Xmas in Bullas — Event on 25 December 2026."
+
+
 # --- body HTML --------------------------------------------------------------------------------
 
 
